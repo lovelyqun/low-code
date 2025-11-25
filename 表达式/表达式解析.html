@@ -1,0 +1,1665 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>表达式解析器</title>
+  <style>
+    :root {
+      --bg: #020617;
+      --bg-elevated: rgba(15, 23, 42, 0.98);
+      --bg-soft: rgba(15, 23, 42, 0.85);
+      --border-subtle: rgba(148, 163, 184, 0.35);
+      --border-strong: rgba(148, 163, 184, 0.6);
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.16);
+      --accent-strong: #0ea5e9;
+      --danger: #fb7185;
+      --success: #4ade80;
+      --text-main: #e5e7eb;
+      --text-muted: #9ca3af;
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-sm: 6px;
+      --shadow-soft: 0 26px 80px rgba(15, 23, 42, 0.85);
+      --code-font: SFMono-Regular, Menlo, Monaco, Consolas, "Courier New", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 32px 16px;
+      display: flex;
+      justify-content: center;
+      background:
+        radial-gradient(circle at top left, #1f2937 0, #020617 55%, #020617 100%);
+      color: var(--text-main);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 1180px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      background: linear-gradient(145deg, rgba(15, 23, 42, 0.97), rgba(2, 6, 23, 0.98));
+      border-radius: 20px;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      box-shadow: var(--shadow-soft);
+      padding: 20px 22px 22px;
+    }
+
+    @media (min-width: 768px) {
+      .app {
+        padding: 24px 28px 26px;
+      }
+    }
+
+    .app-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+      padding-bottom: 14px;
+    }
+
+    .app-title {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .app-mark {
+      width: 40px;
+      height: 40px;
+      border-radius: 999px;
+      background: radial-gradient(circle at 30% 20%, #38bdf8, #2563eb 55%, #0f172a 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow:
+        0 0 0 1px rgba(15, 23, 42, 0.35),
+        0 18px 30px rgba(15, 23, 42, 0.95);
+      color: #e0f2fe;
+      font-size: 22px;
+      font-weight: 600;
+    }
+
+    .app-title h1 {
+      margin: 0;
+      font-size: 20px;
+      letter-spacing: 0.02em;
+    }
+
+    .app-title p {
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .app-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .app-main {
+      display: grid;
+      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+      gap: 18px;
+      margin-top: 6px;
+    }
+
+    .app-secondary {
+      display: grid;
+      grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+      gap: 18px;
+    }
+
+    @media (max-width: 960px) {
+
+      .app-main,
+      .app-secondary {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .panel {
+      background:
+        radial-gradient(circle at top, rgba(15, 23, 42, 0.85), rgba(15, 23, 42, 0.95));
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border-subtle);
+      padding: 14px 16px 16px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .panel--primary {
+      background:
+        radial-gradient(circle at top left, rgba(56, 189, 248, 0.07), transparent 55%),
+        radial-gradient(circle at bottom right, rgba(96, 165, 250, 0.08), transparent 60%),
+        radial-gradient(circle at top, rgba(15, 23, 42, 0.85), rgba(15, 23, 42, 0.97));
+      border-color: rgba(56, 189, 248, 0.25);
+    }
+
+    .panel--tests {
+      background:
+        radial-gradient(circle at top right, rgba(52, 211, 153, 0.05), transparent 55%),
+        radial-gradient(circle at bottom left, rgba(56, 189, 248, 0.06), transparent 60%),
+        radial-gradient(circle at top, rgba(15, 23, 42, 0.88), rgba(15, 23, 42, 0.98));
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .panel-header--compact {
+      margin-bottom: 8px;
+    }
+
+    .panel-header h2 {
+      margin: 0;
+      font-size: 15px;
+    }
+
+    .panel-header p {
+      margin: 3px 0 0;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .panel-header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .field-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+    }
+
+    .field-label-badge {
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-strong);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      font-size: 11px;
+      font-weight: 500;
+    }
+
+    .field-label-badge--neutral {
+      background: rgba(148, 163, 184, 0.14);
+      color: var(--text-main);
+      border-color: rgba(148, 163, 184, 0.4);
+    }
+
+    .field-helper {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+
+    .examples {
+      margin: 4px 0 0;
+      padding-left: 16px;
+      list-style: none;
+    }
+
+    .examples li::before {
+      content: "•";
+      margin-right: 6px;
+      color: var(--accent);
+    }
+
+    .examples li {
+      margin: 2px 0;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 150px;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      background: rgba(15, 23, 42, 0.98);
+      color: var(--text-main);
+      font-family: var(--code-font);
+      font-size: 13px;
+      line-height: 1.5;
+      resize: vertical;
+      box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.9);
+      transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+    }
+
+    textarea::placeholder {
+      color: rgba(148, 163, 184, 0.7);
+    }
+
+    textarea:focus {
+      outline: none;
+      border-color: rgba(56, 189, 248, 0.65);
+      box-shadow:
+        0 0 0 1px rgba(8, 47, 73, 0.95),
+        0 0 0 1px rgba(56, 189, 248, 0.32);
+      background: #020617;
+    }
+
+    .inline-code {
+      font-family: var(--code-font);
+      font-size: 12px;
+      padding: 2px 6px;
+      border-radius: var(--radius-sm);
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(148, 163, 184, 0.4);
+    }
+
+    button {
+      border: none;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 7px 12px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(15, 23, 42, 0.9);
+      color: var(--text-main);
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.08s ease;
+    }
+
+    button:hover {
+      background: rgba(31, 41, 55, 0.95);
+      border-color: rgba(148, 163, 184, 0.7);
+      box-shadow: 0 8px 18px rgba(15, 23, 42, 0.7);
+      transform: translateY(-0.5px);
+    }
+
+    button:active {
+      transform: translateY(0);
+      box-shadow: none;
+    }
+
+    .btn--primary {
+      background: linear-gradient(135deg, #38bdf8, #0ea5e9);
+      border-color: transparent;
+      color: #0b1120;
+      box-shadow: 0 16px 35px rgba(56, 189, 248, 0.45);
+    }
+
+    .btn--primary:hover {
+      background: linear-gradient(135deg, #7dd3fc, #38bdf8);
+      box-shadow: 0 18px 38px rgba(56, 189, 248, 0.6);
+    }
+
+    .btn--ghost {
+      background: rgba(15, 23, 42, 0.9);
+      border-color: rgba(148, 163, 184, 0.45);
+      color: var(--text-muted);
+    }
+
+    .btn--ghost:hover {
+      color: var(--text-main);
+    }
+
+    .output {
+      margin-top: 6px;
+      padding: 10px 12px;
+      border-radius: var(--radius-md);
+      background: rgba(15, 23, 42, 0.98);
+      border: 1px solid var(--border-subtle);
+      font-family: var(--code-font);
+      font-size: 12px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 270px;
+      overflow: auto;
+    }
+
+    .output--scroll {
+      max-height: 320px;
+    }
+
+    .result-tabs {
+      margin-top: 4px;
+      display: inline-flex;
+      padding: 2px;
+      gap: 4px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(148, 163, 184, 0.35);
+    }
+
+    .result-tab {
+      padding: 4px 10px;
+      font-size: 12px;
+      border-radius: 999px;
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      box-shadow: none;
+    }
+
+    .result-tab:hover {
+      background: rgba(15, 23, 42, 0.9);
+      color: var(--text-main);
+      border: none;
+      box-shadow: none;
+    }
+
+    .result-tab.is-active {
+      background: var(--accent-soft);
+      color: var(--accent-strong);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.3);
+    }
+
+    .result-panels {
+      margin-top: 10px;
+    }
+
+    .result-panel {
+      display: none;
+    }
+
+    .result-panel.is-active {
+      display: block;
+    }
+
+    .ast-tree {
+      font-size: 11px;
+    }
+
+    .error {
+      color: var(--danger);
+    }
+
+    .success {
+      color: var(--success);
+    }
+
+    @media (max-width: 600px) {
+      .app-header {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+
+      .panel-header {
+        flex-direction: column;
+        align-items: flex-start;
+      }
+
+      .panel-header-actions {
+        width: 100%;
+        justify-content: flex-start;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app">
+    <header class="app-header">
+      <div class="app-title">
+        <div class="app-mark">λ</div>
+        <div>
+          <h1>表达式解析实验室</h1>
+          <p>可视化调试、解析和执行你的表达式规则</p>
+        </div>
+      </div>
+      <div class="app-actions">
+        <button class="btn btn--ghost" onclick="runAllTests()">运行所有测试</button>
+      </div>
+    </header>
+
+    <main class="app-main">
+      <section class="panel panel--primary">
+        <div class="panel-header">
+          <div>
+            <h2>表达式编辑器</h2>
+            <p>支持数值运算、逻辑判断、模板插值和无引号文本拼接</p>
+          </div>
+          <div class="panel-header-actions">
+            <button class="btn btn--primary" onclick="parseExpression()">解析表达式</button>
+            <button class="btn" onclick="evaluateExpression()">解析并执行</button>
+          </div>
+        </div>
+        <div class="field-group">
+          <label for="expression" class="field-label">
+            表达式
+            <span class="field-label-badge">输入</span>
+          </label>
+          <textarea id="expression"
+            placeholder="例如: ${data.a} + ${data.b} * 2 或 ${data.a} + '人'">${data.a} + ${data.b} + "人"</textarea>
+          <div class="field-helper">
+            示例：
+            <ul class="examples">
+              <li>${data.a} + ${data.b}</li>
+              <li>${data.a} * 2 - ${data.b}</li>
+              <li>${data.a} + "人" 或 "总数：" + ${data.a}</li>
+              <li>${data.a} > 5 ? "大" : "小"</li>
+              <li>${data.a.b.c} （支持嵌套路径）</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>数据上下文</h2>
+            <p>以 JSON 形式提供表达式可访问的数据</p>
+          </div>
+        </div>
+        <div class="field-group">
+          <label for="context" class="field-label">
+            上下文数据
+            <span class="field-label-badge field-label-badge--neutral">JSON</span>
+          </label>
+          <textarea id="context" placeholder='{"data": {"a": 10, "b": 5}}'>{"data": {"a": 10, "b": 5}}</textarea>
+          <div class="field-helper">
+            结构示例：
+            <span class="inline-code">{"data": {"a": 10, "b": 5}}</span>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <section class="app-secondary">
+      <section class="panel">
+        <div class="panel-header panel-header--compact">
+          <div>
+            <h2>调试输出</h2>
+            <p>查看 AST、Token 列表和执行结果</p>
+          </div>
+        </div>
+
+        <div class="result-tabs" role="tablist" aria-label="解析结果视图">
+          <button class="result-tab is-active" type="button" data-target="astOutput" role="tab" aria-selected="true">
+            AST 树
+          </button>
+          <button class="result-tab" type="button" data-target="result" role="tab" aria-selected="false">
+            解析详情
+          </button>
+          <button class="result-tab" type="button" data-target="evalResult" role="tab" aria-selected="false">
+            执行结果
+          </button>
+        </div>
+
+        <div class="result-panels">
+          <div id="astOutput" class="output ast-tree result-panel is-active" role="tabpanel" aria-label="AST 树"></div>
+          <div id="result" class="output result-panel" role="tabpanel" aria-label="解析结果"></div>
+          <div id="evalResult" class="output result-panel" role="tabpanel" aria-label="执行结果"></div>
+        </div>
+      </section>
+
+      <section class="panel panel--tests">
+        <div class="panel-header panel-header--compact">
+          <div>
+            <h2>测试套件</h2>
+            <p>内置场景用于回归和验证解析器行为</p>
+          </div>
+          <button class="btn btn--ghost" onclick="runAllTests()">重新运行</button>
+        </div>
+        <div id="testResults" class="output output--scroll"></div>
+      </section>
+    </section>
+  </div>
+
+  <script>
+    // UI：调试输出 Tab 切换
+    document.addEventListener('DOMContentLoaded', () => {
+      const tabs = document.querySelectorAll('.result-tab');
+      const panels = document.querySelectorAll('.result-panel');
+
+      tabs.forEach((tab) => {
+        tab.addEventListener('click', () => {
+          const targetId = tab.getAttribute('data-target');
+
+          tabs.forEach((t) => {
+            const isActive = t === tab;
+            t.classList.toggle('is-active', isActive);
+            t.setAttribute('aria-selected', isActive ? 'true' : 'false');
+          });
+
+          panels.forEach((panel) => {
+            panel.classList.toggle('is-active', panel.id === targetId);
+          });
+        });
+      });
+    });
+
+    // 词法分析器 (Lexer)
+    class Lexer {
+      constructor(input) {
+        this.input = input;
+        this.pos = 0;
+        this.current = input[0];
+      }
+
+      advance() {
+        this.pos++;
+        this.current = this.pos < this.input.length ? this.input[this.pos] : null;
+      }
+
+      peek(offset = 1) {
+        const peekPos = this.pos + offset;
+        return peekPos < this.input.length ? this.input[peekPos] : null;
+      }
+
+      skipWhitespace() {
+        while (this.current && /\s/.test(this.current)) {
+          this.advance();
+        }
+      }
+
+      readString(quote) {
+        this.advance(); // skip opening quote
+        let result = '';
+        while (this.current && this.current !== quote) {
+          result += this.current;
+          this.advance();
+        }
+        this.advance(); // skip closing quote
+        return result;
+      }
+
+      readIdentifier() {
+        let result = '';
+        while (this.current && /[a-zA-Z_$0-9]/.test(this.current)) {
+          result += this.current;
+          this.advance();
+        }
+        return result;
+      }
+
+      readNumber() {
+        let result = '';
+        while (this.current && /[0-9.]/.test(this.current)) {
+          result += this.current;
+          this.advance();
+        }
+        return result;
+      }
+
+      readTemplate() {
+        this.pos += 2; // skip $ and {
+        this.current = this.pos < this.input.length ? this.input[this.pos] : null;
+        let result = '';
+        let braceCount = 1;
+
+        while (this.current && braceCount > 0) {
+          if (this.current === '{') {
+            braceCount++;
+            result += this.current;
+          } else if (this.current === '}') {
+            braceCount--;
+            if (braceCount > 0) {
+              result += this.current;
+            }
+          } else {
+            result += this.current;
+          }
+          this.advance();
+        }
+        return result;
+      }
+
+      // 读取无引号的文本（纯文本字符串）
+      readPlainText() {
+        let result = '';
+        while (this.current && !this.isOperatorOrSpecial(this.current)) {
+          result += this.current;
+          this.advance();
+        }
+        return result.trim();
+      }
+
+      isOperatorOrSpecial(char) {
+        if (!char) return true;
+        if (/\s/.test(char)) return true;
+        if (char === '$' && this.peek() === '{') return true;
+        const ops = ['(', ')', '[', ']', '!', '*', '/', '%', '+', '-', '<', '>', '?', ':', '.', '&', '|', '=', '"', "'"];
+        return ops.includes(char);
+      }
+
+      getNextToken() {
+        while (this.current && /\s/.test(this.current)) {
+          this.advance();
+        }
+
+        if (!this.current) return { type: 'EOF', value: null };
+
+        // 模板表达式: ${}
+        if (this.current === '$' && this.peek() === '{') {
+          const templateContent = this.readTemplate();
+          return { type: 'TEMPLATE', value: templateContent };
+        }
+
+        // 字符串
+        if (this.current === '"' || this.current === "'") {
+          const quote = this.current;
+          const value = this.readString(quote);
+          return { type: 'STRING', value };
+        }
+
+        // 数字
+        if (/[0-9]/.test(this.current)) {
+          const value = this.readNumber();
+          return { type: 'NUMBER', value: parseFloat(value) };
+        }
+
+        // 标识符或关键字
+        if (/[a-zA-Z_]/.test(this.current)) {
+          const value = this.readIdentifier();
+          const keywords = { true: 'TRUE', false: 'FALSE', null: 'NULL' };
+          const type = keywords[value] || 'IDENTIFIER';
+          return { type, value };
+        }
+
+        // 操作符和分隔符
+        const twoCharOps = {
+          '||': 'OR',
+          '&&': 'AND',
+          '==': 'EQ',
+          '!=': 'NE',
+          '<=': 'LE',
+          '>=': 'GE',
+          '??': 'NULLISH'
+        };
+
+        if (twoCharOps[this.current + this.peek()]) {
+          const op = this.current + this.peek();
+          this.advance();
+          this.advance();
+          return { type: twoCharOps[op], value: op };
+        }
+
+        const singleCharOps = {
+          '+': 'PLUS',
+          '-': 'MINUS',
+          '*': 'MUL',
+          '/': 'DIV',
+          '%': 'MOD',
+          '<': 'LT',
+          '>': 'GT',
+          '!': 'NOT',
+          '?': 'QUESTION',
+          ':': 'COLON',
+          '.': 'DOT',
+          '(': 'LPAREN',
+          ')': 'RPAREN',
+          '[': 'LBRACKET',
+          ']': 'RBRACKET'
+        };
+
+        if (singleCharOps[this.current]) {
+          const op = this.current;
+          const type = singleCharOps[op];
+          this.advance();
+          return { type, value: op };
+        }
+
+        throw new Error(`Unexpected character: ${this.current}`);
+      }
+
+      tokenize() {
+        const tokens = [];
+        while (true) {
+          const token = this.getNextToken();
+          tokens.push(token);
+          if (token.type === 'EOF') break;
+        }
+        return tokens;
+      }
+    }
+
+    // 增强的 Token 识别，支持混合表达式
+    function tokenizeWithPlainText(input) {
+      const tokens = [];
+      let pos = 0;
+
+      const singleCharOps = {
+        '+': 'PLUS', '%': 'MOD',
+        '<': 'LT', '>': 'GT', '!': 'NOT', '?': 'QUESTION', ':': 'COLON',
+        '.': 'DOT', '(': 'LPAREN', ')': 'RPAREN', '[': 'LBRACKET', ']': 'RBRACKET'
+      };
+
+      const twoCharOps = {
+        '||': 'OR', '&&': 'AND', '==': 'EQ', '!=': 'NE',
+        '<=': 'LE', '>=': 'GE', '??': 'NULLISH'
+      };
+
+      while (pos < input.length) {
+        // 跳过空白
+        while (pos < input.length && /\s/.test(input[pos])) {
+          pos++;
+        }
+
+        if (pos >= input.length) break;
+
+        // 模板表达式 ${}
+        if (input[pos] === '$' && input[pos + 1] === '{') {
+          let braceCount = 1;
+          let templateContent = '';
+          pos += 2;
+          while (pos < input.length && braceCount > 0) {
+            if (input[pos] === '{') braceCount++;
+            else if (input[pos] === '}') braceCount--;
+            if (braceCount > 0) templateContent += input[pos];
+            pos++;
+          }
+          tokens.push({ type: 'TEMPLATE', value: templateContent });
+          continue;
+        }
+
+        // 字符串 "xxx" 或 'xxx'
+        if (input[pos] === '"' || input[pos] === "'") {
+          const quote = input[pos];
+          let str = '';
+          pos++;
+          while (pos < input.length && input[pos] !== quote) {
+            str += input[pos];
+            pos++;
+          }
+          pos++; // skip closing quote
+          tokens.push({ type: 'STRING', value: str });
+          continue;
+        }
+
+        // 数字
+        if (/[0-9]/.test(input[pos])) {
+          let num = '';
+          while (pos < input.length && /[0-9.]/.test(input[pos])) {
+            num += input[pos];
+            pos++;
+          }
+          tokens.push({ type: 'NUMBER', value: parseFloat(num) });
+          continue;
+        }
+
+        // 两字符操作符
+        const twoCharOp = input.substr(pos, 2);
+        if (twoCharOps[twoCharOp]) {
+          tokens.push({ type: twoCharOps[twoCharOp], value: twoCharOp });
+          pos += 2;
+          continue;
+        }
+
+        // 特殊处理 '-', '*', '/'：根据右侧内容决定是否作为算术运算符；
+        // 否则当作普通文本参与拼接（例如: 15/人、15*人、15-人）。
+        if (input[pos] === '-' || input[pos] === '*' || input[pos] === '/') {
+          let look = pos + 1;
+          while (look < input.length && /\s/.test(input[look])) look++;
+          const ch = input[look];
+          const isOp =
+            ch &&
+            (
+              /[0-9]/.test(ch) ||           // 数字，如 -3, *2, /10
+              ch === '$' ||                 // 模板，如 -${a} * ${b}
+              ch === '(' ||                 // 括号，如 -(1+2)
+              /[a-zA-Z_]/.test(ch)          // 标识符，如 -value * count
+            );
+
+          if (isOp) {
+            const map = { '-': 'MINUS', '*': 'MUL', '/': 'DIV' };
+            tokens.push({ type: map[input[pos]], value: input[pos] });
+            pos++;
+            continue;
+          }
+          // 如果不是运算符，就交给下面的“文本读取”逻辑处理，
+          // 不在这里前进 pos 或 continue。
+        }
+
+        // 其他单字符操作符
+        if (singleCharOps[input[pos]]) {
+          tokens.push({ type: singleCharOps[input[pos]], value: input[pos] });
+          pos++;
+          continue;
+        }
+
+        // 标识符或无引号纯文本
+        // 读取连续的非操作符、非空白、非特殊字符
+        let text = '';
+        let startPos = pos;
+
+        while (pos < input.length) {
+          // 如果遇到操作符或特殊字符，停止
+          if (singleCharOps[input[pos]]) break;
+          if (input[pos] === '$' && input[pos + 1] === '{') break;
+          if (input[pos] === '"' || input[pos] === "'") break;
+
+          // 读取当前字符
+          text += input[pos];
+          pos++;
+
+          // 如果遇到空白，检查后续是否还有内容需要继续拼接
+          if (/\s/.test(input[pos])) {
+            // 保留空白，继续处理
+            while (pos < input.length && /\s/.test(input[pos])) {
+              text += input[pos];
+              pos++;
+            }
+            // 检查下一个是否是操作符、${}或引号
+            if (pos >= input.length) break;
+            if (singleCharOps[input[pos]]) break;
+            if (input[pos] === '$' && input[pos + 1] === '{') break;
+            if (input[pos] === '"' || input[pos] === "'") break;
+            // 否则继续读取文本
+          }
+        }
+
+        if (text) {
+          // 去掉所有空白，使 '- 人' / '* 人' / '/ 人' 变成 '-人' / '*人' / '/人'
+          const compact = text.replace(/\s+/g, '');
+          if (compact) {
+            // 检查是否是标识符（英文开头且全是字母数字）
+            if (/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(compact)) {
+              const keywords = { true: 'TRUE', false: 'FALSE', null: 'NULL' };
+              tokens.push({ type: keywords[compact] || 'IDENTIFIER', value: compact });
+            } else {
+              // 其他任何文本作为字符串
+              tokens.push({ type: 'STRING', value: compact });
+            }
+          }
+        }
+      }
+
+      // 为了支持无显式 + 的拼接（例如: "您好 " ${data.name} " 年 " ${data.age} " 岁"），
+      // 在词法阶段插入隐式的 PLUS，交给通用表达式解析逻辑处理。
+      const resultTokens = [];
+      let prev = null;
+      const concatTypes = new Set(['STRING', 'TEMPLATE']);
+      const canEndExpression = new Set([
+        'TEMPLATE', 'STRING', 'NUMBER', 'IDENTIFIER',
+        'TRUE', 'FALSE', 'NULL', 'RPAREN', 'RBRACKET'
+      ]);
+
+      for (const token of tokens) {
+        if (
+          concatTypes.has(token.type) &&
+          prev &&
+          canEndExpression.has(prev.type)
+        ) {
+          // 在相邻的可拼接片段之间插入一个 +
+          resultTokens.push({ type: 'PLUS', value: '+' });
+        }
+        resultTokens.push(token);
+        prev = token;
+      }
+
+      resultTokens.push({ type: 'EOF', value: null });
+      return resultTokens;
+    }
+
+    // 语法分析器 (Parser) - 构建 AST
+    // 语法分析器 (Parser) - 构建 AST
+    class Parser {
+      constructor(tokens) {
+        this.tokens = tokens;
+        this.pos = 0;
+        this.current = tokens[0];
+      }
+
+      advance() {
+        this.pos++;
+        this.current = this.pos < this.tokens.length ? this.tokens[this.pos] : { type: 'EOF' };
+      }
+
+      parse() {
+        return this.parseExpression();
+      }
+
+      parseExpression() {
+        return this.parseTernary();
+      }
+
+      parseTernary() {
+        let node = this.parseNullish();
+        if (this.current.type === 'QUESTION') {
+          this.advance();
+          const consequent = this.parseExpression();
+          if (this.current.type !== 'COLON') {
+            throw new Error('Expected : in ternary operator');
+          }
+          this.advance();
+          const alternate = this.parseExpression();
+          return {
+            type: 'Ternary',
+            test: node,
+            consequent,
+            alternate
+          };
+        }
+        return node;
+      }
+
+      parseNullish() {
+        let node = this.parseLogicalOr();
+        while (this.current.type === 'NULLISH') {
+          const op = this.current.value;
+          this.advance();
+          const right = this.parseLogicalOr();
+          node = {
+            type: 'BinaryOp',
+            operator: op,
+            left: node,
+            right
+          };
+        }
+        return node;
+      }
+
+      parseLogicalOr() {
+        let node = this.parseLogicalAnd();
+        while (this.current.type === 'OR') {
+          const op = this.current.value;
+          this.advance();
+          const right = this.parseLogicalAnd();
+          node = {
+            type: 'BinaryOp',
+            operator: op,
+            left: node,
+            right
+          };
+        }
+        return node;
+      }
+
+      parseLogicalAnd() {
+        let node = this.parseComparison();
+        while (this.current.type === 'AND') {
+          const op = this.current.value;
+          this.advance();
+          const right = this.parseComparison();
+          node = {
+            type: 'BinaryOp',
+            operator: op,
+            left: node,
+            right
+          };
+        }
+        return node;
+      }
+
+      parseComparison() {
+        let node = this.parseAdditive();
+        while (['LT', 'GT', 'LE', 'GE', 'EQ', 'NE'].includes(this.current.type)) {
+          const op = this.current.value;
+          this.advance();
+          const right = this.parseAdditive();
+          node = {
+            type: 'BinaryOp',
+            operator: op,
+            left: node,
+            right
+          };
+        }
+        return node;
+      }
+
+      parseAdditive() {
+        let node = this.parseMultiplicative();
+        while (this.current.type === 'PLUS' || this.current.type === 'MINUS') {
+          const op = this.current.value;
+          this.advance();
+          const right = this.parseMultiplicative();
+          node = {
+            type: 'BinaryOp',
+            operator: op,
+            left: node,
+            right
+          };
+        }
+        return node;
+      }
+
+      parseMultiplicative() {
+        let node = this.parseUnary();
+        while (this.current.type === 'MUL' || this.current.type === 'DIV' || this.current.type === 'MOD') {
+          const op = this.current.value;
+          this.advance();
+          const right = this.parseUnary();
+          node = {
+            type: 'BinaryOp',
+            operator: op,
+            left: node,
+            right
+          };
+        }
+        return node;
+      }
+
+      parseUnary() {
+        if (this.current.type === 'NOT' || this.current.type === 'MINUS') {
+          const op = this.current.value;
+          this.advance();
+          const operand = this.parseUnary();
+          return {
+            type: 'UnaryOp',
+            operator: op,
+            operand
+          };
+        }
+        return this.parseMember();
+      }
+
+      parseMember() {
+        let node = this.parsePrimary();
+        while (this.current.type === 'DOT' || this.current.type === 'LBRACKET') {
+          if (this.current.type === 'DOT') {
+            this.advance();
+            const property = this.current.value;
+            if (this.current.type !== 'IDENTIFIER') {
+              throw new Error('Expected identifier after dot');
+            }
+            this.advance();
+            node = {
+              type: 'MemberAccess',
+              object: node,
+              property,
+              computed: false
+            };
+          } else if (this.current.type === 'LBRACKET') {
+            this.advance();
+            const property = this.parseExpression();
+            if (this.current.type !== 'RBRACKET') {
+              throw new Error('Expected ]');
+            }
+            this.advance();
+            node = {
+              type: 'MemberAccess',
+              object: node,
+              property,
+              computed: true
+            };
+          }
+        }
+        return node;
+      }
+
+      parsePrimary() {
+        if (this.current.type === 'TEMPLATE') {
+          const content = this.current.value;
+          this.advance();
+
+          // 解析模板内容中的中文问题
+          // 如果内容包含中文字符，则当作普通路径处理
+          const hasChinese = /[\u4e00-\u9fff]/.test(content);
+
+          if (hasChinese) {
+            // 包含中文的情况，返回一个特殊处理的节点
+            return {
+              type: 'Template',
+              content: content,
+              hasChinese: true
+            };
+          } else {
+            // 递归解析模板内容
+            try {
+              const lexer = new Lexer(content.trim());
+              const tokens = lexer.tokenize();
+              const parser = new Parser(tokens);
+              return {
+                type: 'Template',
+                content: parser.parse(),
+                hasChinese: false
+              };
+            } catch (e) {
+              // 如果解析失败，当作普通路径字符串
+              return {
+                type: 'Template',
+                content: content,
+                hasChinese: true
+              };
+            }
+          }
+        }
+
+        if (this.current.type === 'NUMBER') {
+          const value = this.current.value;
+          this.advance();
+          return {
+            type: 'Literal',
+            value,
+            kind: 'number'
+          };
+        }
+
+        if (this.current.type === 'STRING') {
+          const value = this.current.value;
+          this.advance();
+          return {
+            type: 'Literal',
+            value,
+            kind: 'string'
+          };
+        }
+
+        if (this.current.type === 'TRUE') {
+          this.advance();
+          return {
+            type: 'Literal',
+            value: true,
+            kind: 'boolean'
+          };
+        }
+
+        if (this.current.type === 'FALSE') {
+          this.advance();
+          return {
+            type: 'Literal',
+            value: false,
+            kind: 'boolean'
+          };
+        }
+
+        if (this.current.type === 'NULL') {
+          this.advance();
+          return {
+            type: 'Literal',
+            value: null,
+            kind: 'null'
+          };
+        }
+
+        if (this.current.type === 'IDENTIFIER') {
+          const name = this.current.value;
+          this.advance();
+          return {
+            type: 'Identifier',
+            name
+          };
+        }
+
+        if (this.current.type === 'LPAREN') {
+          this.advance();
+          const expr = this.parseExpression();
+          if (this.current.type !== 'RPAREN') {
+            throw new Error('Expected )');
+          }
+          this.advance();
+          return expr;
+        }
+
+        throw new Error(`Unexpected token: ${this.current.type}`);
+      }
+    }
+
+    // 解释器 (Evaluator)
+    class Evaluator {
+      constructor(context = {}) {
+        this.context = context;
+      }
+
+      evaluate(node) {
+        if (!node) return undefined;
+
+        switch (node.type) {
+          case 'Literal':
+            return node.value;
+
+          case 'Identifier':
+            return this.context[node.name];
+
+          case 'BinaryOp':
+            return this.evaluateBinaryOp(node);
+
+          case 'UnaryOp':
+            return this.evaluateUnaryOp(node);
+
+          case 'MemberAccess':
+            return this.evaluateMemberAccess(node);
+
+          case 'Template':
+            if (node.hasChinese) {
+              // 包含中文的情况，尝试当作路径处理
+              return this.evaluateChinesePath(node.content);
+            } else {
+              return this.evaluate(node.content);
+            }
+
+          case 'Ternary':
+            const test = this.evaluate(node.test);
+            return this.isTruthy(test)
+              ? this.evaluate(node.consequent)
+              : this.evaluate(node.alternate);
+
+          default:
+            throw new Error(`Unknown node type: ${node.type}`);
+        }
+      }
+
+      evaluateBinaryOp(node) {
+        const left = this.evaluate(node.left);
+        const right = this.evaluate(node.right);
+
+        switch (node.operator) {
+          case '+': return left + right;
+          case '-': return left - right;
+          case '*': return left * right;
+          case '/': return left / right;
+          case '%': return left % right;
+          case '<': return left < right;
+          case '>': return left > right;
+          case '<=': return left <= right;
+          case '>=': return left >= right;
+          case '==': return left == right;
+          case '!=': return left != right;
+          case '||': return left || right;
+          case '&&': return left && right;
+          case '??': return left !== null && left !== undefined ? left : right;
+          default:
+            throw new Error(`Unknown operator: ${node.operator}`);
+        }
+      }
+
+      evaluateUnaryOp(node) {
+        const operand = this.evaluate(node.operand);
+
+        switch (node.operator) {
+          case '!': return !operand;
+          case '-': return -operand;
+          default:
+            throw new Error(`Unknown unary operator: ${node.operator}`);
+        }
+      }
+
+      evaluateMemberAccess(node) {
+        const obj = this.evaluate(node.object);
+
+        if (obj === null || obj === undefined) {
+          return undefined;
+        }
+
+        if (node.computed) {
+          const prop = this.evaluate(node.property);
+          return obj[prop];
+        } else {
+          return obj[node.property];
+        }
+      }
+
+      evaluateChinesePath(pathStr) {
+        // 简单的路径解析，处理点号分隔的路径
+        // 为避免把含有空格、斜杠等非法字符的内容当作路径，
+        // 这里做一次校验：仅允许由 英文/数字/下划线/中文 组成的段。
+        const parts = pathStr.split('.');
+        let result = this.context;
+
+        for (let part of parts) {
+          const trimmed = String(part).trim();
+
+          // 非法片段（为空，或包含非法字符）直接视为无效路径
+          if (!trimmed || /[^a-zA-Z0-9_\u4e00-\u9fff]/.test(trimmed)) {
+            return undefined;
+          }
+
+          if (result && typeof result === 'object') {
+            result = result[trimmed];
+          } else {
+            return undefined;
+          }
+        }
+
+        return result;
+      }
+
+      isTruthy(value) {
+        return Boolean(value);
+      }
+    }
+
+    // 表达式引擎封装，支持基础配置（如占位符标识）
+    function createExpressionEngine(options = {}) {
+      const config = {
+        // 自定义占位符起始/结束标识，例如: '{{' / '}}'
+        placeholderStart: options.placeholderStart || '${',
+        placeholderEnd: options.placeholderEnd || '}'
+      };
+
+      // 将自定义占位符规范化为内部使用的 ${...} 形式
+      function normalizeExpression(expr) {
+        const start = config.placeholderStart;
+        const end = config.placeholderEnd;
+
+        // 默认 ${ } 或配置不完整时，直接返回
+        if (!start || !end || (start === '${' && end === '}')) {
+          return expr;
+        }
+
+        let result = '';
+        let i = 0;
+        while (i < expr.length) {
+          if (expr.startsWith(start, i)) {
+            // 将自定义起始标识统一替换为 ${
+            result += '${';
+            i += start.length;
+
+            // 拷贝内容直到遇到结束标识
+            while (i < expr.length && !expr.startsWith(end, i)) {
+              result += expr[i++];
+            }
+
+            if (expr.startsWith(end, i)) {
+              // 统一替换为 }
+              result += '}';
+              i += end.length;
+            }
+          } else {
+            result += expr[i++];
+          }
+        }
+        return result;
+      }
+
+      function tokenize(expr) {
+        const normalized = normalizeExpression(expr);
+        return tokenizeWithPlainText(normalized);
+      }
+
+      function parse(expr) {
+        const tokens = tokenize(expr);
+        const parser = new Parser(tokens);
+        return parser.parse();
+      }
+
+      function evaluate(expr, context = {}) {
+        const ast = parse(expr);
+        const evaluator = new Evaluator(context);
+        return evaluator.evaluate(ast);
+      }
+
+      return {
+        config,
+        tokenize,
+        parse,
+        evaluate,
+        Parser,
+        Evaluator
+      };
+    }
+
+    // 默认引擎实例，使用 ${...} 作为占位符
+    const defaultEngine = createExpressionEngine();
+
+    // 格式化 AST 显示
+    function formatAST(node, indent = 0) {
+      const spaces = '  '.repeat(indent);
+
+      if (node.type === 'Literal') {
+        return `${spaces}Literal(${JSON.stringify(node.value)})`;
+      }
+
+      if (node.type === 'Identifier') {
+        return `${spaces}Identifier(${node.name})`;
+      }
+
+      if (node.type === 'BinaryOp') {
+        return `${spaces}BinaryOp(${node.operator})\n${formatAST(node.left, indent + 1)}\n${formatAST(node.right, indent + 1)}`;
+      }
+
+      if (node.type === 'UnaryOp') {
+        return `${spaces}UnaryOp(${node.operator})\n${formatAST(node.operand, indent + 1)}`;
+      }
+
+      if (node.type === 'MemberAccess') {
+        return `${spaces}MemberAccess(${node.computed ? 'computed' : node.property})\n${formatAST(node.object, indent + 1)}\n${node.computed ? formatAST(node.property, indent + 1) : ''}`;
+      }
+
+      if (node.type === 'Template') {
+        if (node.hasChinese) {
+          return `${spaces}Template(chinese path: ${node.content})`;
+        } else {
+          return `${spaces}Template\n${formatAST(node.content, indent + 1)}`;
+        }
+      }
+
+      if (node.type === 'Ternary') {
+        return `${spaces}Ternary\n${spaces}  Test:\n${formatAST(node.test, indent + 2)}\n${spaces}  Consequent:\n${formatAST(node.consequent, indent + 2)}\n${spaces}  Alternate:\n${formatAST(node.alternate, indent + 2)}`;
+      }
+
+      return `${spaces}${JSON.stringify(node)}`;
+    }
+
+    // UI 事件处理
+    function parseExpression() {
+      try {
+        const expr = document.getElementById('expression').value;
+        if (!expr.trim()) {
+          document.getElementById('result').innerHTML = '<span class="error">表达式不能为空</span>';
+          return;
+        }
+
+        // 使用新的 tokenizer 支持无引号文本
+        const tokens = defaultEngine.tokenize(expr);
+        const ast = defaultEngine.parse(expr);
+
+        document.getElementById('astOutput').innerHTML = formatAST(ast).replace(/\n/g, '<br>');
+        document.getElementById('result').innerHTML = `<span class="success">解析成功!</span><br><br><strong>Tokens:</strong><br><pre>${JSON.stringify(tokens.slice(0, -1), null, 2)}</pre>`;
+      } catch (error) {
+        document.getElementById('result').innerHTML = `<span class="error">错误: ${error.message}</span>`;
+        document.getElementById('astOutput').innerHTML = '';
+      }
+    }
+
+    function evaluateExpression() {
+      try {
+        const expr = document.getElementById('expression').value;
+        const contextStr = document.getElementById('context').value;
+
+        if (!expr.trim()) {
+          document.getElementById('evalResult').innerHTML = '<span class="error">表达式不能为空</span>';
+          return;
+        }
+
+        const context = JSON.parse(contextStr);
+
+        // 使用新的 tokenizer 支持无引号文本
+        const result = defaultEngine.evaluate(expr, context);
+
+        document.getElementById('evalResult').innerHTML = `<span class="success">执行成功!</span><br><br><strong>结果:</strong><br><pre>${JSON.stringify(result, null, 2)}</pre>`;
+      } catch (error) {
+        document.getElementById('evalResult').innerHTML = `<span class="error">错误: ${error.message}</span>`;
+      }
+    }
+
+    // 页面加载时的演示
+    window.addEventListener('DOMContentLoaded', () => {
+      parseExpression();
+    });
+
+    // 测试框架
+    function runAllTests() {
+      const engine = defaultEngine;
+      const testCases = [
+        // 基础算术运算
+        { expr: '${data.a} + ${data.b}', context: { data: { a: 10, b: 5 } }, expected: 15, desc: '基础加法' },
+        { expr: '${data.a} - ${data.b}', context: { data: { a: 10, b: 5 } }, expected: 5, desc: '基础减法' },
+        { expr: '${data.a} * ${data.b}', context: { data: { a: 10, b: 5 } }, expected: 50, desc: '基础乘法' },
+        { expr: '${data.a} / ${data.b}', context: { data: { a: 10, b: 5 } }, expected: 2, desc: '基础除法' },
+        { expr: '${data.a} % ${data.b}', context: { data: { a: 10, b: 3 } }, expected: 1, desc: '取模运算' },
+
+        // 多个操作数
+        { expr: '${data.a} + ${data.b} * ${data.c}', context: { data: { a: 2, b: 3, c: 4 } }, expected: 14, desc: '运算符优先级（乘法优先）' },
+        { expr: '(${data.a} + ${data.b}) * ${data.c}', context: { data: { a: 2, b: 3, c: 4 } }, expected: 20, desc: '括号改变优先级' },
+
+        // 字符串拼接
+        { expr: '${data.a} + "人"', context: { data: { a: 10 } }, expected: '10人', desc: '数值和引号字符串拼接' },
+        { expr: '"总数：" + ${data.a}', context: { data: { a: 10 } }, expected: '总数：10', desc: '字符串开头拼接' },
+        { expr: '${data.a} + ${data.b} + "人"', context: { data: { a: 10, b: 5 } }, expected: '15人', desc: '多值拼接带引号字符串' },
+
+        // 无引号文本拼接（新增功能）
+        { expr: '${data.a} + ${data.b} 人', context: { data: { a: 10, b: 5 } }, expected: '15人', desc: '无引号文本拼接' },
+        { expr: '${data.a} + ${data.b} - 人', context: { data: { a: 10, b: 5 } }, expected: '15-人', desc: '无引号文本拼接（减号作为字符）' },
+        { expr: '${data.a} + ${data.b} * 人', context: { data: { a: 10, b: 5 } }, expected: '15*人', desc: '无引号文本拼接（乘号作为字符）' },
+        { expr: '${data.a} + ${data.b} / 人', context: { data: { a: 10, b: 5 } }, expected: '15/人', desc: '无引号文本拼接（除号作为字符）' },
+        { expr: '您好 ${data.name} 年 ${data.age} 岁', context: { data: { name: '小明', age: 18 } }, expected: '您好小明年18岁', desc: '中文文本混合表达式' },
+        { expr: '总共 ${data.a} 元', context: { data: { a: 100 } }, expected: '总共100元', desc: '中文文本在两端' },
+
+        // 比较运算符
+        { expr: '${data.a} > ${data.b}', context: { data: { a: 10, b: 5 } }, expected: true, desc: '大于' },
+        { expr: '${data.a} < ${data.b}', context: { data: { a: 10, b: 5 } }, expected: false, desc: '小于' },
+        { expr: '${data.a} == ${data.b}', context: { data: { a: 10, b: 10 } }, expected: true, desc: '等于' },
+        { expr: '${data.a} != ${data.b}', context: { data: { a: 10, b: 5 } }, expected: true, desc: '不等于' },
+        { expr: '${data.a} >= ${data.b}', context: { data: { a: 10, b: 10 } }, expected: true, desc: '大于等于' },
+        { expr: '${data.a} <= ${data.b}', context: { data: { a: 5, b: 10 } }, expected: true, desc: '小于等于' },
+
+        // 逻辑运算符
+        { expr: '${data.a} && ${data.b}', context: { data: { a: true, b: true } }, expected: true, desc: '逻辑与 - 全真' },
+        { expr: '${data.a} && ${data.b}', context: { data: { a: true, b: false } }, expected: false, desc: '逻辑与 - 一假' },
+        { expr: '${data.a} || ${data.b}', context: { data: { a: false, b: true } }, expected: true, desc: '逻辑或 - 一真' },
+        { expr: '${data.a} || ${data.b}', context: { data: { a: false, b: false } }, expected: false, desc: '逻辑或 - 全假' },
+        { expr: '!${data.a}', context: { data: { a: true } }, expected: false, desc: '逻辑非' },
+
+        // 三元运算符
+        { expr: '${data.a} > 5 ? "大" : "小"', context: { data: { a: 10 } }, expected: '大', desc: '三元运算符 - 真' },
+        { expr: '${data.a} > 5 ? "大" : "小"', context: { data: { a: 3 } }, expected: '小', desc: '三元运算符 - 假' },
+        { expr: '${data.a} > 5 ? ${data.b} : ${data.c}', context: { data: { a: 10, b: 100, c: 50 } }, expected: 100, desc: '三元运算符 - 数值' },
+
+        // 嵌套属性访问
+        { expr: '${data.a.b}', context: { data: { a: { b: 42 } } }, expected: 42, desc: '嵌套属性访问 - 两层' },
+        { expr: '${data.a.b.c}', context: { data: { a: { b: { c: 99 } } } }, expected: 99, desc: '嵌套属性访问 - 三层' },
+        { expr: '${data.arr[0]}', context: { data: { arr: [10, 20, 30] } }, expected: 10, desc: '数组访问 - 索引' },
+        { expr: '${data.list[1].value}', context: { data: { list: [{ value: 'a' }, { value: 'b' }] } }, expected: 'b', desc: '数组和对象混合访问' },
+
+        // 空值处理
+        { expr: '${data.a} ?? "默认"', context: { data: { a: null } }, expected: '默认', desc: '空值合并 - 左为null' },
+        { expr: '${data.a} ?? "默认"', context: { data: { a: 0 } }, expected: 0, desc: '空值合并 - 左为0（不是null）' },
+
+        // 布尔字面量
+        { expr: 'true', context: {}, expected: true, desc: '布尔真' },
+        { expr: 'false', context: {}, expected: false, desc: '布尔假' },
+        { expr: 'null', context: {}, expected: null, desc: '空值' },
+
+        // 数字字面量
+        { expr: '42', context: {}, expected: 42, desc: '整数字面量' },
+        { expr: '3.14', context: {}, expected: 3.14, desc: '浮点数字面量' },
+        { expr: '0', context: {}, expected: 0, desc: '零' },
+
+        // 复杂混合表达式
+        {
+          expr: '${data.name} 共 ${data.count} 件，单价 ${data.price} 元，总价 ${data.count} * ${data.price} 元',
+          context: { data: { name: '苹果', count: 10, price: 5 } },
+          expected: '苹果共10件，单价5元，总价50元',
+          desc: '复杂中文混合表达式'
+        },
+
+        // 包含中文的路径（应作为字符串处理）
+        { expr: '${data.a / 个}', context: { data: { 'a / 个': 100 } }, expected: undefined, desc: '中文路径处理 - 应为undefined' },
+
+        // 一元运算符
+        { expr: '-${data.a}', context: { data: { a: 10 } }, expected: -10, desc: '一元负号' },
+      ];
+
+      let passed = 0;
+      let failed = 0;
+      const results = [];
+
+      for (const testCase of testCases) {
+        try {
+          const actual = engine.evaluate(testCase.expr, testCase.context);
+
+          const isPass = JSON.stringify(actual) === JSON.stringify(testCase.expected);
+          if (isPass) {
+            passed++;
+            results.push({
+              status: 'pass',
+              desc: testCase.desc,
+              expr: testCase.expr,
+              result: actual
+            });
+          } else {
+            failed++;
+            results.push({
+              status: 'fail',
+              desc: testCase.desc,
+              expr: testCase.expr,
+              expected: testCase.expected,
+              actual: actual
+            });
+          }
+        } catch (error) {
+          failed++;
+          results.push({
+            status: 'error',
+            desc: testCase.desc,
+            expr: testCase.expr,
+            error: error.message
+          });
+        }
+      }
+
+      // 显示结果
+      let html = `<div style="margin-bottom: 10px; padding: 10px; background: #f0f0f0; border-radius: 5px;">
+        <strong>测试统计：</strong> 总计 ${testCases.length} 个 |
+        <span style="color: green;">✓ 通过 ${passed}</span> |
+        <span style="color: red;">✗ 失败 ${failed}</span>
+      </div>`;
+
+      for (const result of results) {
+        if (result.status === 'pass') {
+          html += `<div style="margin: 5px 0; padding: 8px; background: #e8f5e9; border-left: 3px solid #4caf50;">
+            <div style="color: #2e7d32;"><strong>✓ ${result.desc}</strong></div>
+            <div style="font-size: 12px; color: #555;">表达式: <code>${escapeHtml(result.expr)}</code></div>
+            <div style="font-size: 12px; color: #555;">结果: <code>${escapeHtml(JSON.stringify(result.result))}</code></div>
+          </div>`;
+        } else if (result.status === 'fail') {
+          html += `<div style="margin: 5px 0; padding: 8px; background: #ffebee; border-left: 3px solid #f44336;">
+            <div style="color: #c62828;"><strong>✗ ${result.desc}</strong></div>
+            <div style="font-size: 12px; color: #555;">表达式: <code>${escapeHtml(result.expr)}</code></div>
+            <div style="font-size: 12px; color: #d32f2f;">期望: <code>${escapeHtml(JSON.stringify(result.expected))}</code></div>
+            <div style="font-size: 12px; color: #d32f2f;">实际: <code>${escapeHtml(JSON.stringify(result.actual))}</code></div>
+          </div>`;
+        } else {
+          html += `<div style="margin: 5px 0; padding: 8px; background: #fff3e0; border-left: 3px solid #ff9800;">
+            <div style="color: #e65100;"><strong>⚠ ${result.desc}</strong></div>
+            <div style="font-size: 12px; color: #555;">表达式: <code>${escapeHtml(result.expr)}</code></div>
+            <div style="font-size: 12px; color: #e65100;">错误: ${result.error}</div>
+          </div>`;
+        }
+      }
+
+      document.getElementById('testResults').innerHTML = html;
+    }
+
+    function escapeHtml(text) {
+      const map = {
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#039;'
+      };
+      return String(text).replace(/[&<>"']/g, m => map[m]);
+    }
+  </script>
+</body>
+
+</html>

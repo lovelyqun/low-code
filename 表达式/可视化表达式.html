@@ -1,0 +1,1712 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>表达式选择器 Demo</title>
+<style>
+  body { font-family: Arial; margin: 0; padding: 0; background: #f5f5f5; }
+  .dialog {
+    position: fixed; top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 1200px; height: 620px;
+    background: #fff; box-shadow: 0 2px 12px rgba(0,0,0,0.15);
+    display: flex; flex-direction: column; border-radius: 8px;
+  }
+  .header { padding: 16px 20px; font-size: 18px; font-weight: bold; border-bottom: 1px solid #eee; }
+  .content { flex: 1; display: flex; overflow: hidden; }
+
+  /* 左侧：表达式类型，仅做来源选择 */
+  .type-nav {
+    width: 140px;
+    background: #fafafa;
+    border-right: 1px solid #eee;
+    padding: 12px 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .type-nav-item {
+    padding: 8px 16px;
+    cursor: pointer;
+    font-size: 14px;
+    color: #444;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .type-nav-item:hover {
+    background: #e6f4ff;
+  }
+  .type-nav-item.active {
+    background: #e6f4ff;
+    color: #1677ff;
+    font-weight: 500;
+    border-left: 3px solid #1677ff;
+    padding-left: 13px;
+  }
+
+  /* 中间：字段列表（对象/变量树） */
+  .field-panel {
+    width: 380px;
+    border-right: 1px solid #eee;
+    padding: 12px 12px 12px 12px;
+    display: flex;
+    flex-direction: column;
+    background: #fff;
+  }
+  .field-panel-header {
+    font-size: 14px;
+    font-weight: 500;
+    margin-bottom: 8px;
+    color: #333;
+  }
+  .field-search {
+    margin-bottom: 10px;
+  }
+  .field-search input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 6px 8px;
+    border-radius: 4px;
+    border: 1px solid #d9d9d9;
+    font-size: 13px;
+  }
+  .field-search input:focus {
+    outline: none;
+    border-color: #1677ff;
+    box-shadow: 0 0 0 2px rgba(22,119,255,0.1);
+  }
+  .field-list {
+    flex: 1;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  .field-item {
+    padding: 6px 8px;
+    cursor: pointer;
+    border-radius: 4px;
+    font-size: 13px;
+    color: #444;
+    display: flex;
+    justify-content: flex-start;
+    align-items: center;
+  }
+  .field-item:hover { background: #e6f4ff; }
+  .field-item.selected { background: #e6f4ff; color: #1677ff; }
+  .field-item-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .field-item-tag {
+    font-size: 11px;
+    color: #999;
+    margin-left: 6px;
+  }
+
+  /* 右侧主区域：表达式 / 条件编辑 */
+  .main { flex: 1; padding: 0 16px 12px; display: flex; flex-direction: column; }
+
+  /* Tree-view for objects */
+  .field-item .toggle-icon {
+    width: 16px;
+    height: 16px;
+    margin-right: 4px;
+    cursor: pointer;
+    text-align: center;
+    line-height: 16px;
+    font-size: 12px;
+    color: #999;
+    flex-shrink: 0;
+    user-select: none;
+  }
+  .field-item .toggle-icon.empty {
+    visibility: hidden;
+  }
+  .field-item .toggle-icon::before {
+    content: '▶';
+    display: inline-block;
+    transition: transform 0.2s;
+  }
+  .field-item.expanded > .toggle-icon::before {
+    transform: rotate(90deg);
+  }
+  .field-sub-list {
+    padding-left: 16px;
+    display: none;
+  }
+  .field-item.expanded + .field-sub-list {
+    display: block;
+  }
+  .field-sub-item {
+    padding: 6px 8px;
+    cursor: pointer;
+    border-radius: 4px;
+    font-size: 13px;
+    color: #444;
+  }
+  .field-sub-item:hover { background: #e6f4ff; }
+
+  /* Tabs */
+  .tabs { display: flex; margin-bottom: 12px; border-bottom: 1px solid #eee; }
+  .tab {
+    padding: 10px 20px; cursor: pointer; margin-right: 8px;
+    border-bottom: 2px solid transparent;
+  }
+  .tab.active { border-color: #1677ff; color: #1677ff; font-weight: bold; }
+
+  /* 表达式模式 */
+  .expr-input {
+    width: 100%;
+    padding: 8px 10px;
+    font-size: 13px;
+    border: 1px solid #d9d9d9;
+    border-radius: 4px;
+    box-sizing: border-box;
+  }
+  .expr-input:focus {
+    outline: none;
+    border-color: #1677ff;
+    box-shadow: 0 0 0 2px rgba(22,119,255,0.1);
+  }
+
+  .condition-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px;
+    border-radius: 4px;
+    border: 1px solid transparent;
+    transition: all 0.2s;
+  }
+  .condition-item.active {
+    background: #e6f4ff;
+    border: 2px solid #1677ff;
+    box-shadow: 0 0 6px rgba(22,119,255,0.15);
+  }
+  .condition-item select, .condition-item input {
+    padding: 4px 6px;
+    border: 1px solid #d9d9d9;
+    border-radius: 4px;
+    font-size: 12px;
+  }
+  .condition-item .operator-select {
+    flex: 0 0 55px;
+  }
+  .condition-item .value-input {
+    flex: 0 0 100px;
+  }
+  .field-display {
+    flex: 1;
+    min-width: 150px;
+    padding: 4px 6px;
+    border: 1px solid #d9d9d9;
+    border-radius: 4px;
+    background: #fafafa;
+    color: #666;
+    cursor: pointer;
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .field-display:hover { background: #e6f4ff; color: #333; }
+  .field-display.active {
+    background: #fff7e6;
+    border-color: #ffc53d;
+    color: #333;
+  }
+  .cond-remove {
+    flex: 0 0 20px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    color: #999;
+    font-size: 16px;
+    padding: 0;
+    line-height: 1;
+  }
+  .cond-remove:hover {
+    color: #ff4d4f;
+  }
+
+  .action-type-select {
+    flex: 0 0 80px;
+  }
+  .action-key-select {
+    flex: 0 0 100px;
+  }
+  .action-value-wrapper {
+    flex: 1;
+    min-width: 60px;
+    display: flex;
+    gap: 4px;
+    align-items: center;
+  }
+  .action-color-picker {
+    width: 32px;
+    height: 32px;
+    padding: 2px;
+    border: 1px solid #d9d9d9;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .add-action-btn {
+    padding: 6px 12px;
+    background: #fff;
+    border: 1px dashed #d9d9d9;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12px;
+    color: #666;
+    transition: all 0.2s;
+  }
+  .add-action-btn:hover {
+    border-color: #1677ff;
+    color: #1677ff;
+  }
+
+  /* 条件规则卡片 */
+  .condition-rule-card {
+    border: 1px solid #e0e0e0;
+    border-radius: 6px;
+    padding: 12px;
+    margin-bottom: 12px;
+    background: #fafafa;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    transition: all 0.2s;
+  }
+  .condition-rule-card:hover {
+    box-shadow: 0 2px 8px rgba(0,0,0,0.12);
+  }
+  .condition-rule-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #eee;
+    flex-shrink: 0;
+  }
+  .condition-rule-title {
+    font-size: 12px;
+    font-weight: 500;
+    color: #666;
+  }
+  .rule-remove-btn {
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    color: #999;
+    font-size: 14px;
+    padding: 0;
+    line-height: 1;
+  }
+  .rule-remove-btn:hover {
+    color: #ff4d4f;
+  }
+  .condition-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 8px;
+    max-height: 150px;
+    overflow-y: auto;
+  }
+  /* 规则内的动作配置 */
+  .rule-actions-section {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid #e8e8e8;
+    flex-shrink: 0;
+  }
+  .rule-actions-title {
+    font-size: 12px;
+    font-weight: 500;
+    color: #333;
+    margin-bottom: 6px;
+  }
+  .rule-actions-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 150px;
+    overflow-y: auto;
+    margin-bottom: 6px;
+    padding-right: 4px;
+  }
+  .rule-action-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    background: #fff;
+  }
+  .rule-action-item select,
+  .rule-action-item input {
+    padding: 4px 6px;
+    border: 1px solid #d9d9d9;
+    border-radius: 4px;
+    font-size: 12px;
+  }
+  .rule-action-type-select {
+    flex: 0 0 70px;
+  }
+  .rule-action-key-select {
+    flex: 0 0 80px;
+  }
+  .rule-action-value-input {
+    flex: 1;
+    min-width: 60px;
+  }
+  .rule-action-remove {
+    flex: 0 0 20px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    color: #999;
+    font-size: 16px;
+    padding: 0;
+    line-height: 1;
+  }
+  .rule-action-remove:hover {
+    color: #ff4d4f;
+  }
+  .add-rule-action-btn {
+    padding: 4px 8px;
+    background: #fff;
+    border: 1px dashed #d9d9d9;
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 11px;
+    color: #666;
+    transition: all 0.2s;
+  }
+  .add-rule-action-btn:hover {
+    border-color: #1677ff;
+    color: #1677ff;
+  }
+
+  /* 底部按钮 */
+  .footer { padding: 12px; border-top: 1px solid #eee; text-align: right; }
+  .btn { padding: 8px 18px; border-radius: 4px; cursor: pointer;border: none; }
+  .btn-cancel { margin-right: 10px; background: #eee; }
+  .btn-ok { background: #1677ff; color: #fff; }
+
+  /* History Section */
+  .history-section {
+    margin-top: 16px;
+    border-top: 1px solid #eee;
+    padding-top: 12px;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0; /* for flex child to be scrollable */
+  }
+  .history-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  .history-title {
+    font-size: 13px;
+    font-weight: 500;
+    color: #333;
+  }
+  .history-clear-btn {
+    font-size: 12px;
+    color: #999;
+    background: transparent;
+    border: none;
+    cursor: pointer;
+  }
+  .history-clear-btn:hover {
+    color: #ff4d4f;
+  }
+  .history-list {
+    flex: 1;
+    overflow-y: auto;
+  }
+  .history-item {
+    padding: 6px 8px;
+    cursor: pointer;
+    border-radius: 4px;
+    font-size: 13px;
+    color: #444;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .history-item:hover {
+    background: #f0f0f0;
+  }
+
+  .func-return-desc-btn {
+    font-size: 12px;
+    padding: 4px 8px;
+    border-radius: 4px;
+    border: 1px solid #d9d9d9;
+    background: #fff;
+    cursor: pointer;
+    color: #666;
+  }
+  .func-return-desc-btn:hover {
+    border-color: #1677ff;
+    color: #1677ff;
+  }
+  .func-param-row.active {
+    background: #f5f5f5;
+    border-radius: 4px;
+  }
+
+  /* Toast 提示样式 */
+  .toast-notification {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    background: #333;
+    color: #fff;
+    padding: 12px 16px;
+    border-radius: 4px;
+    font-size: 13px;
+    z-index: 10000;
+    animation: slideIn 0.3s ease-out;
+  }
+  .toast-notification.error {
+    background: #ff4d4f;
+  }
+  .toast-notification.success {
+    background: #52c41a;
+  }
+  @keyframes slideIn {
+    from {
+      transform: translateX(400px);
+      opacity: 0;
+    }
+    to {
+      transform: translateX(0);
+      opacity: 1;
+    }
+  }
+  @keyframes slideOut {
+    from {
+      transform: translateX(0);
+      opacity: 1;
+    }
+    to {
+      transform: translateX(400px);
+      opacity: 0;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="dialog">
+  <div class="header">表达式配置</div>
+
+  <div class="content">
+
+    <!-- 左侧：表达式来源类型 -->
+    <div class="type-nav">
+      <div class="type-nav-item active" data-type="data">数据组件</div>
+      <div class="type-nav-item" data-type="i18n">多语言变量</div>
+      <div class="type-nav-item" data-type="page">页面变量</div>
+      <div class="type-nav-item" data-type="appVar">应用变量</div>
+      <div class="type-nav-item" data-type="appInfo">应用信息</div>
+      <div class="type-nav-item" data-type="user">用户信息</div>
+      <div class="type-nav-item" data-type="pageParam">页面参数</div>
+    </div>
+
+    <!-- 中间：字段列表区 -->
+    <div class="field-panel">
+      <div class="field-panel-header" id="fieldPanelTitle">数据组件</div>
+      <div class="field-search">
+        <input id="fieldSearchInput" placeholder="搜索字段，例如 save、page.current">
+      </div>
+      <div class="field-list" id="fieldList">
+        <!-- JS 渲染字段列表 -->
+      </div>
+    </div>
+
+    <!-- 右侧编辑区域 -->
+    <div class="main">
+
+      <!-- Tabs -->
+      <div class="tabs">
+      <div class="tab active" id="tabExpr">表达式</div>
+        <div class="tab" id="tabCond">可视化规则 </div>
+        <div class="tab" id="tabFunc">自定义函数 </div>
+      </div>
+
+      <!-- 主编辑区域容器 -->
+      <div style="flex: 1; display: flex; flex-direction: column; height: 100%;">
+
+        <!-- 表达式模式 -->
+        <div id="exprMode" style="flex: 1; display: flex; flex-direction: column;">
+          <div style="font-size: 12px; color: #666; margin-bottom: 8px; padding: 6px 8px; background: #f5f5f5; border-radius: 4px;">
+            💡 快速输入表达式，支持 ${variable}、${data.field} 等格式，或从左侧点击字段快速插入
+          </div>
+          <div style="margin-bottom: 10px;">
+            <input type="text" id="exprInput" class="expr-input" placeholder="例如：${data.save.num} 个 ">
+          </div>
+
+          <!-- History Section -->
+          <div class="history-section">
+            <div class="history-header">
+              <span class="history-title">历史记录</span>
+              <button class="history-clear-btn" type="button">清空</button>
+            </div>
+            <div class="history-list" id="exprHistoryList">
+              <!-- History items will be rendered here -->
+            </div>
+          </div>
+        </div>
+
+        <!-- 条件模式 -->
+        <div id="condMode" style="display:none; flex: 1; flex-direction: column; overflow-y: auto;height: 100%;">
+          <div style="font-size: 12px; color: #666; margin-bottom: 12px; padding: 6px 8px; background: #f5f5f5; border-radius: 4px;">
+            💡 可视化配置多个规则，每条规则包含条件和对应的执行动作，无需编码即可使用
+          </div>
+          <div style="flex: 1; display: flex; flex-direction: column; overflow-y: auto; margin-bottom: 12px;">
+            <div id="conditionRulesList" style="flex: 0 0 auto; padding-right: 8px;">
+              <!-- 条件规则将在这里渲染 -->
+            </div>
+          </div>
+
+          <div style="padding: 0 8px; margin-bottom: 12px;">
+            <button class="btn" type="button" onclick="addConditionRule()">+ 添加条件规则</button>
+            <div style="margin-top: 8px; font-size: 12px; color: #999;">
+              提示：每条规则可包含多个条件和相应的动作
+            </div>
+          </div>
+        </div>
+
+        <!-- 方法体模式 -->
+        <div id="funcMode" style="display:none; flex: 1; flex-direction: column; padding: 8px 0; overflow-y: auto;">
+            <div style="font-size: 12px; color: #666; margin-bottom: 12px; padding: 6px 8px; background: #f5f5f5; border-radius: 4px;">
+              💡 编写自定义 JavaScript 函数实现复杂逻辑，支持从左侧字段直接绑定参数
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 12px; padding-right: 8px;">
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <label style="font-size: 13px; color: #333; flex: 0 0 auto;">方法名称:</label>
+                <input type="text" id="funcNameInput" class="expr-input" list="funcNameOptions" placeholder="搜索或输入方法名" style="flex: 1;">
+                <datalist id="funcNameOptions">
+                  <option value="calculateTotal"></option>
+                  <option value="formatAmount"></option>
+                  <option value="getUserName"></option>
+                  <option value="getCurrentDate"></option>
+                </datalist>
+                <button type="button" id="addFuncParamBtn" class="add-action-btn">+ 添加参数</button>
+              </div>
+              <div>
+                <div id="funcParamsList" style="display: flex; flex-direction: column; gap: 6px;">
+                  <!-- Parameter rows will be added here -->
+                </div>
+  
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px;">
+                <label style="font-size: 13px; color: #333; flex: 0 0 auto;">实际调用:</label>
+                <input
+                  type="text"
+                  id="funcCallPreviewInput"
+                  class="expr-input"
+                  readonly
+                  placeholder="根据方法名和实际参数自动生成"
+                  style="flex: 1; background: #fafafa;"
+                >
+              </div>
+              <div>
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
+                  <label style="font-size: 13px; color: #333; display: block;">方法体 (JavaScript):</label>
+                  <button type="button" id="funcReturnDescBtn" class="func-return-desc-btn">返回值说明</button>
+                </div>
+                <textarea id="funcBodyTextarea" class="expr-input" style="height: 150px; resize: vertical; font-family: monospace;" placeholder="例如：
+return amount > 1000 ? amount * 0.9 : amount;
+
+返回值说明：
+• 方法需通过 return 返回计算结果
+• 参数与实际绑定的字段值一一对应
+• 未 return 时，属性将使用默认值或原值"></textarea>
+              </div>
+            </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- 底部按钮 -->
+  <div class="footer">
+    <button class="btn btn-cancel">取消</button>
+    <button class="btn btn-ok">确认</button>
+  </div>
+</div>
+
+<script>
+  // 动作配置定义
+  // 统一为一个动作类型：setProperty，组件状态也作为属性的一种
+  const ACTION_PROPERTY_CONFIG = {
+    defaultActionId: "setProperty",
+    properties: [
+      {
+        id: "visibility",
+        label: "显示状态",
+        group: "组件状态",
+        action: "setProperty",
+        valueType: "enum",
+        options: [
+          { label: "跟随默认", value: "default" },
+          { label: "显示", value: "show" },
+          { label: "隐藏", value: "hide" },
+          { label: "不渲染", value: "noRender" }
+        ],
+        defaultValue: "default"
+      },
+      {
+        id: "interaction",
+        label: "交互状态",
+        group: "组件状态",
+        action: "setProperty",
+        valueType: "enum",
+        options: [
+          { label: "跟随默认", value: "default" },
+          { label: "只读", value: "disabled" },
+          { label: "可编辑", value: "enabled" }
+        ],
+        defaultValue: "default"
+      },
+      {
+        id: "color",
+        label: "颜色",
+        group: "样式属性",
+        action: "setProperty",
+        valueType: "color"
+      },
+      {
+        id: "backgroundColor",
+        label: "背景色",
+        group: "样式属性",
+        action: "setProperty",
+        valueType: "color"
+      },
+      {
+        id: "fontSize",
+        label: "字体大小",
+        group: "样式属性",
+        action: "setProperty",
+        valueType: "number"
+      },
+      {
+        id: "content",
+        label: "文本内容",
+        group: "样式属性",
+        action: "setProperty",
+        valueType: "string"
+      }
+    ]
+  };
+
+  // 根据属性 id 获取配置
+  function getActionPropertyConfig(propertyId) {
+    return ACTION_PROPERTY_CONFIG.properties.find(p => p.id === propertyId);
+  }
+
+  // 构建属性下拉选项（带分组）
+  function buildActionPropertyOptions() {
+    const groupMap = {};
+    ACTION_PROPERTY_CONFIG.properties.forEach(prop => {
+      const groupName = prop.group || "其他";
+      if (!groupMap[groupName]) {
+        groupMap[groupName] = [];
+      }
+      groupMap[groupName].push(prop);
+    });
+
+    const parts = [];
+    Object.keys(groupMap).forEach(groupName => {
+      parts.push(`<optgroup label="${groupName}">`);
+      groupMap[groupName].forEach(prop => {
+        parts.push(`<option value="${prop.id}">${prop.label}</option>`);
+      });
+      parts.push(`</optgroup>`);
+    });
+    return parts.join("");
+  }
+
+  // 简单的字段配置，实际项目中可以由后端/运行时注入
+  const FIELD_DATA = {
+    data: [
+      {
+        group: "提交结果",
+        items: [
+          { label: "save (数据组件-1)", path: "data.save", type: "object", properties: ["status", "message", "code", "data"] },
+          { label: "saveStart (数据组件-2)", path: "data.saveStart", type: "object", properties: ["loading", "timestamp", "userId"] }
+        ]
+      },
+      {
+        group: "用户信息",
+        items: [
+          { label: "userInfo (用户对象)", path: "data.userInfo", type: "object", properties: ["name", "email", "phone", "role", "status"] },
+          { label: "permissions (权限数组)", path: "data.permissions", type: "field" }
+        ]
+      }
+    ],
+    page: [
+      {
+        group: "分页信息",
+        items: [
+          { label: "page.current", path: "page.current", type: "field" },
+          { label: "page.size", path: "page.size", type: "field" }
+        ]
+      }
+    ],
+    i18n: [],
+    appVar: [],
+    appInfo: [],
+    user: [],
+    pageParam: []
+  };
+
+  const TYPE_LABELS = {
+    data: "数据组件",
+    i18n: "多语言变量",
+    page: "页面变量",
+    appVar: "应用变量",
+    appInfo: "应用信息",
+    user: "用户信息",
+    pageParam: "页面参数"
+  };
+
+  const tabExpr = document.getElementById("tabExpr");
+  const tabCond = document.getElementById("tabCond");
+  const tabFunc = document.getElementById("tabFunc");
+  const exprMode = document.getElementById("exprMode");
+  const condMode = document.getElementById("condMode");
+  const funcMode = document.getElementById("funcMode");
+  const exprInput = document.getElementById("exprInput");
+  const funcCallPreviewInput = document.getElementById("funcCallPreviewInput");
+  const fieldPanelTitle = document.getElementById("fieldPanelTitle");
+  const fieldListEl = document.getElementById("fieldList");
+  const fieldSearchInput = document.getElementById("fieldSearchInput");
+
+  let currentTypeKey = "data";
+  let activeConditionEl = null;
+  let currentRuleIndex = null; // 当前编辑的条件规则索引
+  let activeFuncParamRow = null; // 方法体模式中当前选择实际参数的参数行
+
+  // Tabs 切换
+  function switchTab(tabElement, modeElement) {
+    // 移除所有tab的active状态
+    document.querySelectorAll(".tab").forEach(tab => {
+      tab.classList.remove("active");
+    });
+    // 隐藏所有mode
+    document.querySelectorAll('[id*="Mode"]').forEach(mode => {
+      mode.style.display = "none";
+    });
+    // 激活当前tab和mode
+    tabElement.classList.add("active");
+    modeElement.style.display = modeElement === condMode ? "flex" : "block";
+  }
+
+  tabExpr.onclick = () => {
+    switchTab(tabExpr, exprMode);
+  };
+
+  tabCond.onclick = () => {
+    switchTab(tabCond, condMode);
+  };
+
+  tabFunc.onclick = () => {
+    switchTab(tabFunc, funcMode);
+  };
+
+  // 渲染字段列表
+  function renderFieldList(typeKey, keyword) {
+    const groups = FIELD_DATA[typeKey] || [];
+    fieldPanelTitle.textContent = TYPE_LABELS[typeKey] || "";
+
+    const kw = (keyword || "").trim().toLowerCase();
+    if (!groups.length) {
+      fieldListEl.innerHTML = '<div style="font-size:12px;color:#999;padding:8px 4px;">暂未配置字段</div>';
+      return;
+    }
+
+    const parts = [];
+    groups.forEach(group => {
+      const items = group.items || [];
+      const filtered = kw
+        ? items.filter(it => (it.label + it.path).toLowerCase().includes(kw))
+        : items;
+      if (!filtered.length) return;
+
+      filtered.forEach(it => {
+        if (it.type === "object") {
+          const subItemsHtml = (it.properties || []).map(prop => {
+            const fullPath = `${it.path}.${prop}`;
+            return `<div class="field-sub-item" onclick="selectField(event, '${fullPath}')">${prop}</div>`;
+          }).join('');
+
+          parts.push(
+             `<div class="field-item" data-path="${it.path}" onclick="toggleObject(event, this)">
+               <span class="toggle-icon"></span>
+               <span class="field-item-label">${it.label}</span>
+               <span class="field-item-tag">对象</span>
+             </div>
+             <div class="field-sub-list">${subItemsHtml}</div>`
+          );
+        } else {
+          parts.push(
+             `<div class="field-item" data-path="${it.path}" onclick="selectField(event, '${it.path}')">
+               <span class="toggle-icon empty"></span>
+               <span class="field-item-label">${it.label}</span>
+             </div>`
+          );
+        }
+      });
+    });
+
+    fieldListEl.innerHTML = parts.join("") || '<div style="font-size:12px;color:#999;padding:8px 4px;">无匹配字段</div>';
+  }
+
+  // 类型导航
+  function initTypeNav() {
+    const navItems = document.querySelectorAll(".type-nav-item");
+    navItems.forEach(item => {
+      item.addEventListener("click", () => {
+        navItems.forEach(i => i.classList.remove("active"));
+        item.classList.add("active");
+        currentTypeKey = item.getAttribute("data-type");
+        fieldSearchInput.value = "";
+        renderFieldList(currentTypeKey, "");
+      });
+    });
+  }
+
+  // 展开/折叠对象属性
+  function toggleObject(event, element) {
+    event.stopPropagation();
+    element.classList.toggle('expanded');
+  }
+
+  // 条件区域：设置当前激活的行
+  function setActiveCondition(rowEl, ruleIndex) {
+    const conditionList = document.querySelector(`.condition-list[data-rule-index="${ruleIndex}"]`);
+    if (conditionList) {
+      conditionList.querySelectorAll(".condition-item").forEach(el => {
+        el.classList.remove("active");
+      });
+    }
+    activeConditionEl = rowEl;
+    currentRuleIndex = ruleIndex;
+    if (rowEl) {
+      rowEl.classList.add("active");
+    }
+  }
+
+  // 新增条件规则（包含多个条件和对应动作）
+  function addConditionRule() {
+    const rulesList = document.getElementById("conditionRulesList");
+    const ruleIndex = rulesList.children.length;
+
+    const ruleCard = document.createElement("div");
+    ruleCard.className = "condition-rule-card";
+    ruleCard.setAttribute("data-rule-index", ruleIndex);
+
+    ruleCard.innerHTML = `
+      <div class="condition-rule-header">
+        <span class="condition-rule-title" id="ruleTitle_${ruleIndex}">规则 ${ruleIndex + 1}</span>
+        <button class="rule-remove-btn" type="button" onclick="removeConditionRule(event, ${ruleIndex})" title="删除规则">×</button>
+      </div>
+      <div class="condition-list" data-rule-index="${ruleIndex}"></div>
+      <div style="margin-bottom: 8px;">
+        <button class="add-rule-action-btn" type="button" onclick="addConditionRow(event, ${ruleIndex})">+ 添加条件</button>
+      </div>
+
+      <!-- 规则内的动作配置 -->
+      <div class="rule-actions-section">
+        <div class="rule-actions-title">执行动作</div>
+        <div class="rule-actions-list" data-rule-index="${ruleIndex}"></div>
+        <button class="add-rule-action-btn" type="button" onclick="addRuleAction(event, ${ruleIndex})">+ 添加动作</button>
+      </div>
+    `;
+
+    rulesList.appendChild(ruleCard);
+
+    // 为新规则添加第一个条件
+    addConditionRow(null, ruleIndex);
+    // 为新规则添加第一个动作
+    addRuleAction(null, ruleIndex);
+  }
+
+  // 新增条件行（在指定规则中）
+  function addConditionRow(event, ruleIndex) {
+    if (event) event.stopPropagation();
+
+    const conditionList = document.querySelector(`.condition-list[data-rule-index="${ruleIndex}"]`);
+    if (!conditionList) return;
+
+    const row = document.createElement("div");
+    row.className = "condition-item";
+
+    row.innerHTML = `
+      <input class="field-display" type="text" placeholder="点击后可从左侧选择字段" />
+      <select class="operator-select">
+        <option value="==">=</option>
+        <option value="!=">≠</option>
+        <option value=">">&gt;</option>
+        <option value=">=">&gt;=</option>
+        <option value="<">&lt;</option>
+        <option value="<=">&lt;=</option>
+        <option value="includes">包含</option>
+      </select>
+      <input class="value-input" placeholder="值" />
+      <button class="cond-remove" type="button" onclick="removeCondition(event, this, ${ruleIndex})" title="删除条件">×</button>
+    `;
+
+    conditionList.appendChild(row);
+
+    // 点击行激活
+    row.onclick = function (e) {
+      if (!e.target.closest("select") && !e.target.closest("input") && !e.target.closest("button")) {
+        setActiveCondition(row, ruleIndex);
+      }
+    };
+
+    // 绑定字段显示的点击事件
+    const fieldDisplay = row.querySelector(".field-display");
+    fieldDisplay.onclick = function (e) {
+      e.stopPropagation();
+      setActiveCondition(row, ruleIndex);
+      // 高亮中间字段列表中对应的字段（如果有选中）
+      const fieldPath = (fieldDisplay.value || fieldDisplay.textContent || "").trim();
+      if (fieldPath && fieldPath !== "请选择字段") {
+        highlightFieldInPanel(fieldPath);
+      }
+    };
+
+    // 绑定事件
+    const opSelect = row.querySelector(".operator-select");
+    const valueInput = row.querySelector(".value-input");
+    opSelect.addEventListener("change", () => {
+      updatePreview(ruleIndex);
+      updateRuleTitle(ruleIndex);
+    });
+    valueInput.addEventListener("input", () => {
+      updatePreview(ruleIndex);
+      updateRuleTitle(ruleIndex);
+    });
+
+    setActiveCondition(row, ruleIndex);
+    updatePreview(ruleIndex);
+    updateRuleTitle(ruleIndex);
+  }
+
+  // 高亮中间字段列表中的字段
+  function highlightFieldInPanel(fieldPath) {
+    document.querySelectorAll(".field-panel .field-item").forEach(item => {
+      item.classList.remove("selected");
+      if (item.getAttribute("data-path") === fieldPath) {
+        item.classList.add("selected");
+      }
+    });
+  }
+
+  // 删除条件行
+  function removeCondition(event, btn, ruleIndex) {
+    event.stopPropagation();
+    const row = btn.closest(".condition-item");
+    const conditionList = document.querySelector(`.condition-list[data-rule-index="${ruleIndex}"]`);
+    if (!row || !conditionList) return;
+
+    const rows = conditionList.querySelectorAll(".condition-item");
+    if (rows.length <= 1) {
+      // 保留最后一行，但清空内容
+      const fieldDisplay = row.querySelector(".field-display");
+      if (fieldDisplay) {
+        if (typeof fieldDisplay.value === "string") {
+          fieldDisplay.value = "";
+        } else {
+          fieldDisplay.textContent = "请选择字段";
+        }
+      }
+      row.querySelector(".value-input").value = "";
+    } else {
+      row.remove();
+    }
+
+    setActiveCondition(conditionList.querySelector(".condition-item") || null, ruleIndex);
+    updatePreview(ruleIndex);
+  }
+
+  // 删除条件规则
+  function removeConditionRule(event, ruleIndex) {
+    event.stopPropagation();
+    const ruleCard = document.querySelector(`.condition-rule-card[data-rule-index="${ruleIndex}"]`);
+    const rulesList = document.getElementById("conditionRulesList");
+
+    if (!ruleCard || !rulesList) return;
+
+    const rules = rulesList.querySelectorAll(".condition-rule-card");
+    if (rules.length <= 1) {
+      // 保留最后一条规则，但清空其内容
+      const conditionList = ruleCard.querySelector(".condition-list");
+      if (conditionList) {
+        conditionList.innerHTML = "";
+      }
+      addConditionRow(null, ruleIndex);
+    } else {
+      ruleCard.remove();
+    }
+
+    updateAllRulesPreview();
+  }
+
+  // 字段选择（中间字段列表 / 对象属性面板）
+  function selectField(event, fieldPath) {
+    event.stopPropagation();
+
+    const isExprMode = exprMode.style.display !== "none";
+    const isCondMode = condMode.style.display !== "none";
+    const isFuncMode = funcMode.style.display !== "none";
+
+    if (isExprMode) {
+      // 表达式模式：填充表达式输入框
+      exprInput.value = "${" + fieldPath + "}";
+    } else if (isCondMode) {
+      if (activeConditionEl && currentRuleIndex !== null) {
+        const fieldDisplay = activeConditionEl.querySelector(".field-display");
+        if (fieldDisplay) {
+          if (typeof fieldDisplay.value === "string") {
+            fieldDisplay.value = fieldPath;
+          } else {
+            fieldDisplay.textContent = fieldPath;
+          }
+          fieldDisplay.title = fieldPath; // 鼠标悬停显示完整路径
+          // 高亮中间字段列表
+          highlightFieldInPanel(fieldPath);
+          updatePreview(currentRuleIndex);
+        }
+      }
+    } else if (isFuncMode) {
+      // 方法体模式：为当前选中的参数行设置实际参数
+      if (activeFuncParamRow) {
+        const actualInput = activeFuncParamRow.querySelector(".func-param-actual");
+        if (actualInput) {
+          actualInput.value = fieldPath;
+          actualInput.title = fieldPath;
+          // 高亮中间字段列表
+          highlightFieldInPanel(fieldPath);
+          updateFuncCallPreview();
+        }
+      }
+    }
+  }
+
+  // 生成单个规则的条件表达式
+  function updatePreview(ruleIndex) {
+    const conditionList = document.querySelector(`.condition-list[data-rule-index="${ruleIndex}"]`);
+    if (!conditionList) return;
+
+    const conditions = conditionList.querySelectorAll(".condition-item");
+    const parts = [];
+
+    conditions.forEach((item, index) => {
+      const fieldDisplay = item.querySelector(".field-display");
+      const fieldValue = fieldDisplay
+        ? ((fieldDisplay.value || fieldDisplay.textContent || "").trim())
+        : "";
+      const op = item.querySelector(".operator-select").value;
+      const value = item.querySelector(".value-input").value.trim();
+
+      if (fieldValue && fieldValue !== "请选择字段" && value) {
+        let formattedValue = value;
+        // 简单处理：纯数字不加引号，其余按字符串处理
+        if (!/^-?\d+(\.\d+)?$/.test(value)) {
+          formattedValue = `"${value.replace(/"/g, '\\"')}"`;
+        }
+        const expr = `${fieldValue} ${op} ${formattedValue}`;
+        parts.push(expr);
+      }
+    });
+
+    return parts.length ? parts.join(" && ") : "";
+  }
+
+  // 更新规则标题，显示第一个条件作为摘要
+  function updateRuleTitle(ruleIndex) {
+    const titleEl = document.getElementById(`ruleTitle_${ruleIndex}`);
+    if (!titleEl) return;
+
+    const conditionList = document.querySelector(`.condition-list[data-rule-index="${ruleIndex}"]`);
+    if (!conditionList) return;
+
+    const conditions = conditionList.querySelectorAll(".condition-item");
+    if (conditions.length === 0) {
+      titleEl.textContent = `规则 ${ruleIndex + 1}`;
+      return;
+    }
+
+    const firstCond = conditions[0];
+    const fieldDisplay = firstCond.querySelector(".field-display");
+    const fieldValue = fieldDisplay
+      ? ((fieldDisplay.value || fieldDisplay.textContent || "").trim())
+      : "";
+    const op = firstCond.querySelector(".operator-select").value;
+    const value = firstCond.querySelector(".value-input").value.trim();
+
+    if (fieldValue && fieldValue !== "请选择字段" && value) {
+      // 获取字段的短名称（最后一部分）
+      const shortField = fieldValue.split('.').pop();
+      titleEl.textContent = `规则 ${ruleIndex + 1}：${shortField} ${op} "${value}"`;
+    } else {
+      titleEl.textContent = `规则 ${ruleIndex + 1}`;
+    }
+  }
+
+  // 更新所有规则的预览
+  function updateAllRulesPreview() {
+    // 这个函数可以用来更新整个表达式，如果需要实时预览所有规则的表达式
+    // 目前条件模式会在最终提交时统一处理
+  }
+
+  // 为规则添加动作
+  function addRuleAction(event, ruleIndex) {
+    if (event) event.stopPropagation();
+
+    const actionsList = document.querySelector(`.rule-actions-list[data-rule-index="${ruleIndex}"]`);
+    if (!actionsList) return;
+
+    const actionItem = document.createElement("div");
+    actionItem.className = "rule-action-item";
+
+    // 构建属性选项（包含分组）
+    const propertyOptions = buildActionPropertyOptions();
+
+    actionItem.innerHTML = `
+      <select class="rule-action-key-select action-key-select" onchange="updateRuleActionControls(this)">
+        ${propertyOptions}
+      </select>
+      <div class="action-value-wrapper" style="flex: 1; min-width: 60px; display: flex; align-items: center; gap: 4px;">
+        <input class="rule-action-value-input" placeholder="值" />
+        <select class="rule-action-value-select" style="display:none;"></select>
+        <input type="color" class="action-color-picker" style="display:none; width: 32px; height: 28px; padding: 2px; border: 1px solid #d9d9d9; border-radius: 4px; cursor: pointer;" oninput="onRuleColorChange(this)" />
+      </div>
+      <button class="rule-action-remove" type="button" onclick="removeRuleAction(event, this, ${ruleIndex})" title="删除">×</button>
+    `;
+
+    actionsList.appendChild(actionItem);
+
+    // 初始化：根据当前属性配置渲染对应的值输入控件
+    const keySelect = actionItem.querySelector(".action-key-select");
+    if (keySelect) {
+      updateRuleActionControls(keySelect);
+    }
+  }
+
+  // 规则内颜色选择器变化事件
+  function onRuleColorChange(colorInput) {
+    const valueInput = colorInput.parentElement.querySelector(".rule-action-value-input");
+    if (valueInput) {
+      valueInput.value = colorInput.value;
+    }
+  }
+
+  // 根据属性配置更新动作行的值输入控件
+  function updateRuleActionControls(keySelectEl) {
+    const actionItem = keySelectEl.closest(".rule-action-item");
+    if (!actionItem) return;
+
+    const keySelect = actionItem.querySelector(".action-key-select");
+    const valueWrapper = actionItem.querySelector(".action-value-wrapper");
+    const valueInput = actionItem.querySelector(".rule-action-value-input");
+    const valueSelect = actionItem.querySelector(".rule-action-value-select");
+    const colorPicker = actionItem.querySelector(".action-color-picker");
+    const selectedKeyId = keySelect ? keySelect.value : "";
+
+    // 重置可见性
+    if (valueInput) {
+      valueInput.style.display = "none";
+      valueInput.type = "text";
+      valueInput.value = "";
+      valueInput.placeholder = "值";
+    }
+    if (valueSelect) {
+      valueSelect.style.display = "none";
+      valueSelect.innerHTML = "";
+    }
+    if (colorPicker) {
+      colorPicker.style.display = "none";
+    }
+    if (!valueWrapper) return;
+
+    const propConfig = getActionPropertyConfig(selectedKeyId);
+    if (!propConfig) {
+      valueWrapper.style.display = "none";
+      return;
+    }
+
+    valueWrapper.style.display = "flex";
+
+    // 根据不同类型渲染不同的输入控件
+    const valueType = propConfig.valueType || "string";
+
+    if (valueType === "enum") {
+      if (valueSelect) {
+        const optionsHtml = (propConfig.options || []).map(opt =>
+          `<option value="${opt.value}">${opt.label}</option>`
+        ).join("");
+        valueSelect.innerHTML = optionsHtml;
+        valueSelect.style.display = "inline-block";
+        if (propConfig.defaultValue !== undefined) {
+          valueSelect.value = String(propConfig.defaultValue);
+        }
+      }
+    } else if (valueType === "color") {
+      if (valueInput) {
+        valueInput.style.display = "inline-block";
+        valueInput.placeholder = "例如：#1677ff";
+      }
+      if (colorPicker) {
+        colorPicker.style.display = "block";
+      }
+    } else if (valueType === "number") {
+      if (valueInput) {
+        valueInput.style.display = "inline-block";
+        valueInput.type = "number";
+        valueInput.placeholder = "数字值";
+      }
+    } else if (valueType === "boolean") {
+      // 使用下拉来表示布尔值
+      if (valueSelect) {
+        valueSelect.innerHTML = `
+          <option value="true">开启</option>
+          <option value="false">关闭</option>
+        `;
+        valueSelect.style.display = "inline-block";
+      }
+    } else {
+      // 默认字符串输入
+      if (valueInput) {
+        valueInput.style.display = "inline-block";
+      }
+    }
+  }
+
+  // 删除规则动作
+  function removeRuleAction(event, btn, ruleIndex) {
+    event.stopPropagation();
+    const actionItem = btn.closest(".rule-action-item");
+    const actionsList = document.querySelector(`.rule-actions-list[data-rule-index="${ruleIndex}"]`);
+
+    if (!actionItem || !actionsList) return;
+
+    const actions = actionsList.querySelectorAll(".rule-action-item");
+    if (actions.length <= 1) {
+      // 清空内容但保留行, 并重置为第一个属性
+      const keySelect = actionItem.querySelector(".action-key-select");
+      const valueInput = actionItem.querySelector(".rule-action-value-input");
+      const valueSelect = actionItem.querySelector(".rule-action-value-select");
+      if (valueInput) {
+        valueInput.value = "";
+      }
+      if (valueSelect) {
+        valueSelect.value = "";
+      }
+      if (keySelect && keySelect.options.length > 0) {
+        keySelect.selectedIndex = 0;
+        updateRuleActionControls(keySelect);
+      }
+    } else {
+      actionItem.remove();
+    }
+  }
+  // 获取完整的条件配置对象数组（每条规则有独立的动作）
+  function getConditionConfig() {
+    // 收集所有规则
+    const rules = [];
+    const rulesList = document.getElementById("conditionRulesList");
+    const ruleCards = rulesList.querySelectorAll(".condition-rule-card");
+
+    ruleCards.forEach((ruleCard, ruleIndex) => {
+      const ifExpr = updatePreview(ruleIndex);
+
+      // 获取该规则的动作配置
+      const actions = [];
+      const actionsList = ruleCard.querySelector(`.rule-actions-list[data-rule-index="${ruleIndex}"]`);
+      if (actionsList) {
+        actionsList.querySelectorAll(".rule-action-item").forEach(item => {
+          const keySelect = item.querySelector(".action-key-select");
+          const valueInput = item.querySelector(".rule-action-value-input");
+          const valueSelect = item.querySelector(".rule-action-value-select");
+          const colorPicker = item.querySelector(".action-color-picker");
+
+          const keyId = keySelect ? keySelect.value : "";
+          if (!keyId) return;
+
+          const propConfig = getActionPropertyConfig(keyId);
+          const actionId = (propConfig && propConfig.action) || ACTION_PROPERTY_CONFIG.defaultActionId || "setProperty";
+
+          const action = {
+            action: actionId,
+            key: keyId
+          };
+
+          let rawValue = "";
+
+          if (propConfig) {
+            const valueType = propConfig.valueType || "string";
+            if (valueType === "enum") {
+              if (valueSelect) {
+                rawValue = valueSelect.value;
+              }
+            } else if (valueType === "color") {
+              if (colorPicker && colorPicker.style.display !== "none" && colorPicker.value) {
+                rawValue = colorPicker.value;
+              } else if (valueInput) {
+                rawValue = valueInput.value.trim();
+              }
+            } else {
+              if (valueInput) {
+                rawValue = valueInput.value.trim();
+              }
+            }
+          } else if (valueInput) {
+            rawValue = valueInput.value.trim();
+          }
+
+          // 如果没有填写值但有默认值，则使用默认值
+          if ((!rawValue || rawValue === "") && propConfig && propConfig.defaultValue !== undefined) {
+            rawValue = propConfig.defaultValue;
+          }
+
+          if (rawValue !== "" && rawValue !== undefined) {
+            let parsedValue = rawValue;
+            if (propConfig) {
+              const valueType = propConfig.valueType || "string";
+              if (valueType === "number") {
+                const num = Number(rawValue);
+                if (!isNaN(num)) {
+                  parsedValue = num;
+                }
+              } else if (valueType === "boolean") {
+                if (rawValue === true || rawValue === "true") {
+                  parsedValue = true;
+                } else if (rawValue === false || rawValue === "false") {
+                  parsedValue = false;
+                }
+              }
+              // enum / string 按原始值输出
+            } else {
+              // 兜底解析：兼容旧的字符串/数字/布尔
+              if (rawValue === "true" || rawValue === "false") {
+                parsedValue = rawValue === "true";
+              } else if (!isNaN(rawValue) && rawValue !== "") {
+                parsedValue = Number(rawValue);
+              }
+            }
+            action.value = parsedValue;
+          }
+
+          actions.push(action);
+        });
+      }
+
+      // 只有有条件和至少一个动作时才添加规则
+      if (ifExpr && actions.length > 0) {
+        rules.push({
+          if: ifExpr,
+          then: actions
+        });
+      }
+    });
+
+    // 返回数组格式
+    return rules.length > 0 ? rules : [];
+  }
+
+  // ========== 方法体模式相关函数 ==========
+
+  // Toast 提示函数
+  function showToast(message, type = 'default', duration = 3000) {
+    const toast = document.createElement('div');
+    toast.className = `toast-notification ${type}`;
+    toast.textContent = message;
+    document.body.appendChild(toast);
+
+    setTimeout(() => {
+      toast.style.animation = 'slideOut 0.3s ease-out';
+      setTimeout(() => toast.remove(), 300);
+    }, duration);
+  }
+
+  // 更新“实际调用”预览
+  function updateFuncCallPreview() {
+    if (!funcCallPreviewInput) return;
+
+    const funcNameInput = document.getElementById("funcNameInput");
+    const paramsList = document.getElementById("funcParamsList");
+    if (!funcNameInput || !paramsList) return;
+
+    const funcName = funcNameInput.value.trim();
+    const args = [];
+
+    paramsList.querySelectorAll(".func-param-row").forEach(row => {
+      const actualInput = row.querySelector(".func-param-actual");
+      const nameInput = row.querySelector(".func-param-name");
+      const actual = actualInput ? actualInput.value.trim() : "";
+      const name = nameInput ? nameInput.value.trim() : "";
+
+      if (actual) {
+        args.push(actual);
+      } else if (name) {
+        args.push(name);
+      }
+    });
+
+    if (!funcName && !args.length) {
+      funcCallPreviewInput.value = "";
+      return;
+    }
+
+    const namePart = funcName || "函数名";
+    funcCallPreviewInput.value = `${namePart}(${args.join(", ")})`;
+  }
+
+  // 设置当前激活的参数行，用于从左侧选择实际参数
+  function setActiveFuncParamRow(inputEl) {
+    const row = inputEl.closest(".func-param-row");
+    if (!row) return;
+
+    document.querySelectorAll(".func-param-row").forEach(r => r.classList.remove("active"));
+    row.classList.add("active");
+    activeFuncParamRow = row;
+    updateFuncCallPreview();
+  }
+
+  // 添加参数行
+  function addFuncParam() {
+    const paramsList = document.getElementById("funcParamsList");
+    const paramIndex = paramsList.children.length;
+
+    const paramRow = document.createElement("div");
+    paramRow.className = "func-param-row";
+    paramRow.setAttribute("data-param-index", paramIndex);
+    paramRow.style.cssText = "display: flex; gap: 8px; align-items: center; margin-bottom: 6px;";
+
+    paramRow.innerHTML = `
+      <input type="text" class="func-param-name" placeholder="参数名" style="flex: 1; padding: 6px 8px; border: 1px solid #d9d9d9; border-radius: 4px; font-size: 13px;">
+      <input type="text" class="func-param-default" placeholder="默认值（可选）" style="flex: 1; padding: 6px 8px; border: 1px solid #d9d9d9; border-radius: 4px; font-size: 13px;">
+      <input type="text" class="func-param-actual" placeholder="实际参数（点击后从左侧选择）"  style="flex: 1; padding: 6px 8px; border: 1px solid #d9d9d9; border-radius: 4px; font-size: 13px; background: #fafafa; cursor: pointer;" onclick="setActiveFuncParamRow(this)">
+      <button class="func-param-remove" type="button" style="flex: 0 0 30px; border: none; background: transparent; cursor: pointer; color: #999; font-size: 16px; padding: 0;" onclick="removeFuncParam(event, this)">×</button>
+    `;
+
+    paramsList.appendChild(paramRow);
+
+    const nameInput = paramRow.querySelector(".func-param-name");
+    const defaultInput = paramRow.querySelector(".func-param-default");
+    if (nameInput) {
+      nameInput.addEventListener("input", updateFuncCallPreview);
+    }
+    if (defaultInput) {
+      defaultInput.addEventListener("input", updateFuncCallPreview);
+    }
+
+    updateFuncCallPreview();
+  }
+
+  // 删除参数行
+  function removeFuncParam(event, btn) {
+    event.stopPropagation();
+    const paramRow = btn.closest(".func-param-row");
+    const paramsList = document.getElementById("funcParamsList");
+
+    if (!paramRow || !paramsList) return;
+
+    const rows = paramsList.querySelectorAll(".func-param-row");
+    if (rows.length <= 1) {
+      // 保留最后一行，但清空内容
+      paramRow.querySelector(".func-param-name").value = "";
+      paramRow.querySelector(".func-param-default").value = "";
+    } else {
+      if (activeFuncParamRow === paramRow) {
+        activeFuncParamRow = null;
+      }
+      paramRow.remove();
+    }
+
+    updateFuncCallPreview();
+  }
+
+  // 获取方法体配置
+  function getFuncConfig() {
+    const funcNameInput = document.getElementById("funcNameInput");
+    const funcBodyTextarea = document.getElementById("funcBodyTextarea");
+    const paramsList = document.getElementById("funcParamsList");
+
+    const funcName = funcNameInput.value.trim();
+    const funcBody = funcBodyTextarea.value.trim();
+
+    if (!funcName) {
+      showToast("❌ 请输入方法名称", "error");
+      return null;
+    }
+
+    if (!funcBody) {
+      showToast("❌ 请输入方法体", "error");
+      return null;
+    }
+
+    // 收集参数
+    const params = [];
+    paramsList.querySelectorAll(".func-param-row").forEach(row => {
+      const name = row.querySelector(".func-param-name").value.trim();
+      const defaultValue = row.querySelector(".func-param-default").value.trim();
+      const actualInput = row.querySelector(".func-param-actual");
+      const actualValue = actualInput ? actualInput.value.trim() : "";
+
+      if (name) {
+        const param = { name };
+        if (defaultValue) {
+          param.default = defaultValue;
+        }
+        if (actualValue) {
+          param.actual = actualValue;
+        }
+        params.push(param);
+      }
+    });
+
+    return {
+      type: "function",
+      name: funcName,
+      params: params,
+      body: funcBody
+    };
+  }
+
+  const EXPR_HISTORY_KEY = 'expressionHistory';
+  const MAX_HISTORY_SIZE = 20;
+
+  function renderExpressionHistory() {
+    const listEl = document.getElementById('exprHistoryList');
+    if (!listEl) return;
+
+    const history = JSON.parse(localStorage.getItem(EXPR_HISTORY_KEY) || '[]');
+    
+    if (history.length === 0) {
+      listEl.innerHTML = '<div style="font-size:12px;color:#999;padding:8px 4px;">暂无历史记录</div>';
+      return;
+    }
+
+    listEl.innerHTML = history.map(expr => 
+      `<div class="history-item" title="${expr.replace(/"/g, '&quot;')}">${expr}</div>`
+    ).join('');
+
+    listEl.querySelectorAll('.history-item').forEach(item => {
+      item.addEventListener('click', () => {
+        exprInput.value = item.textContent;
+      });
+    });
+  }
+
+  function saveExpressionToHistory(expression) {
+    if (!expression) return;
+    let history = JSON.parse(localStorage.getItem(EXPR_HISTORY_KEY) || '[]');
+    
+    // Remove existing entry to move it to the top
+    history = history.filter(item => item !== expression);
+    
+    // Add to the beginning
+    history.unshift(expression);
+    
+    // Trim to max size
+    if (history.length > MAX_HISTORY_SIZE) {
+      history.length = MAX_HISTORY_SIZE;
+    }
+    
+    localStorage.setItem(EXPR_HISTORY_KEY, JSON.stringify(history));
+  }
+
+  function clearExpressionHistory() {
+    localStorage.removeItem(EXPR_HISTORY_KEY);
+    renderExpressionHistory();
+  }
+
+  // 初始化
+  document.addEventListener("DOMContentLoaded", function () {
+    initTypeNav();
+    renderFieldList(currentTypeKey, "");
+    renderExpressionHistory();
+    updateFuncCallPreview();
+
+    fieldSearchInput.addEventListener("input", function () {
+      renderFieldList(currentTypeKey, this.value);
+    });
+
+    // 默认创建一条条件规则
+    addConditionRule();
+
+    // 为"添加参数"按钮绑定事件
+    const addFuncParamBtn = document.getElementById("addFuncParamBtn");
+    if (addFuncParamBtn) {
+      addFuncParamBtn.addEventListener("click", addFuncParam);
+    }
+
+    const funcNameInputEl = document.getElementById("funcNameInput");
+    if (funcNameInputEl) {
+      funcNameInputEl.addEventListener("input", updateFuncCallPreview);
+    }
+
+    const funcReturnDescBtn = document.getElementById("funcReturnDescBtn");
+    if (funcReturnDescBtn) {
+      funcReturnDescBtn.addEventListener("click", function () {
+        alert(
+          "返回值说明：\n" +
+          "1、方法体需要通过 return 返回属性值，例如：return 100;\n" +
+          "2、方法的实参与形参数量应保持一致；\n" +
+          "3、若方法体未返回值，则该属性将继续使用默认值。"
+        );
+      });
+    }
+
+    document.querySelector('.history-clear-btn').addEventListener('click', clearExpressionHistory);
+
+    // 确认按钮点击事件
+    document.querySelector(".btn-ok").addEventListener("click", function () {
+      const isExprMode = exprMode.style.display !== "none";
+      const isCondMode = condMode.style.display !== "none";
+      const isFuncMode = funcMode.style.display !== "none";
+
+      let result;
+      if (isExprMode) {
+        const expression = exprInput.value.trim();
+        result = {
+          type: "expression",
+          value: expression
+        };
+        if (expression) {
+          saveExpressionToHistory(expression);
+          renderExpressionHistory();
+        }
+      } else if (isCondMode) {
+        result = getConditionConfig();
+      } else if (isFuncMode) {
+        result = getFuncConfig();
+      }
+
+      if (result) {
+        console.log("最终配置:", JSON.stringify(result, null, 2));
+        showToast("✅ 配置已生成！（已复制到控制台）", "success");
+      }
+    });
+  });
+</script>
+
+</body>
+</html>
